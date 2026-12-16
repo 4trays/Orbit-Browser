@@ -23,6 +23,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -86,8 +91,15 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
 
         if (panel != Panel.None && panel != Panel.Tabs && panel != Panel.Downloads) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable { close() })
+            Column(Modifier.align(if (panel == Panel.Search) Alignment.TopCenter else Alignment.BottomCenter)) {
+            val found = browser.video
+            if (panel == Panel.Nav && found != null) {
+                Button({ browser.saveVideo(found); close() }, Modifier.padding(start = 16.dp, bottom = 8.dp)) {
+                    Icon(Icons.Default.Download, null)
+                    Text("  Download video")
+                }
+            }
             Surface(
-                modifier = Modifier.align(if (panel == Panel.Search) Alignment.TopCenter else Alignment.BottomCenter),
                 shape = RoundedCornerShape(32.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
@@ -97,13 +109,23 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                 ) {
                     when (panel) {
                         Panel.Search -> {
+                            val requester = remember { FocusRequester() }
+                            val keyboard = LocalSoftwareKeyboardController.current
+                            val view = LocalView.current
+                            LaunchedEffect(Unit) {
+                                tab.web.clearFocus()
+                                view.requestFocus()
+                                delay(150)
+                                requester.requestFocus()
+                                keyboard?.show()
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Action(Icons.Default.Add, "Cari dengan gambar") { picker.launch("image/*"); close() }
                                 Spacer(Modifier.width(8.dp))
                                 TextField(
                                     value = query,
                                     onValueChange = { query = it },
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f).focusRequester(requester),
                                     placeholder = { Text("Cari atau ketik alamat") },
                                     singleLine = true,
                                     shape = CircleShape,
@@ -157,6 +179,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                     }
                 }
             }
+            }
         }
 
         if (panel == Panel.Tabs) TabsPage(browser) { close() }
@@ -183,7 +206,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         }
 
         if (panel == Panel.None) {
-            Orb(browser, tab.progress, onTap = { panel = Panel.Search }, onHold = { panel = Panel.Nav })
+            Orb(browser, tab.progress, onTap = { panel = Panel.Search }, onHold = { browser.findVideo(); panel = Panel.Nav })
         }
     }
 }

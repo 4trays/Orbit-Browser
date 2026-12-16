@@ -35,6 +35,7 @@ class Tab(val web: WebView, val view: SwipeRefreshLayout) {
     var progress by mutableStateOf(100)
     var canBack by mutableStateOf(false)
     var group by mutableStateOf("")
+    val videos = mutableListOf<String>()
     var shot by mutableStateOf<ImageBitmap?>(null)
 
     fun snap() {
@@ -90,6 +91,7 @@ class Browser(private val context: Context) {
     var shape by mutableStateOf(prefs.getInt("shape", 0))
     var loader by mutableStateOf(prefs.getInt("loader", 0))
     var media by mutableStateOf<Media?>(null)
+    var video by mutableStateOf<String?>(null)
     val searches = mutableStateListOf<String>()
     val history = mutableStateListOf<Visit>()
     val tab get() = tabs[index]
@@ -110,6 +112,22 @@ class Browser(private val context: Context) {
     }
 
     private fun saveSearches() = prefs.edit().putString("searches", JSONArray(searches.toList()).toString()).apply()
+
+    fun findVideo() {
+        val target = tab
+        video = null
+        val script = "(()=>{const v=[...document.querySelectorAll('video')],e=v.find(n=>!n.paused)||v.find(n=>n.currentTime>0);return e?e.currentSrc||e.src:''})()"
+        target.web.evaluateJavascript(script) { result ->
+            val playing = result.trim('"')
+            video = playing.takeIf { it.startsWith("http") }
+                ?: target.videos.firstOrNull { it.contains(".m3u8") }
+                ?: target.videos.lastOrNull()
+        }
+    }
+
+    fun saveVideo(url: String) {
+        if (url.contains(".m3u8")) saveStream(context, url, tab.web.settings.userAgentString, tab.url) else save(url)
+    }
 
     fun toggleAds() {
         adblock = !adblock
@@ -302,6 +320,7 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
                 .setTitle(name)
                 .setMimeType(mime)
                 .addRequestHeader("User-Agent", agent)
+                .addRequestHeader("Referer", tab.url)
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
             if (Build.VERSION.SDK_INT >= 29) request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
@@ -347,6 +366,7 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
         }
         webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                tab.videos.clear()
                 tab.url = url
             }
 
@@ -366,7 +386,13 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val host = request.url.host ?: return null
-                if (!adblock || request.isForMainFrame || adHosts.none { host == it || host.endsWith(".$it") }) return null
+                val ad = adblock && !request.isForMainFrame && adHosts.any { host == it || host.endsWith(".$it") }
+                val path = request.url.path.orEmpty().lowercase()
+                if (!ad && listOf(".m3u8", ".mp4", ".webm").any { path.endsWith(it) }) {
+                    val link = request.url.toString()
+                    view.post { if (link !in tab.videos) tab.videos.add(link) }
+                }
+                if (!ad) return null
                 return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
             }
 

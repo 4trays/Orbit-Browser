@@ -5,6 +5,14 @@ import android.content.Context
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.*
@@ -117,6 +125,22 @@ fun Page(title: String, onBack: () -> Unit, action: @Composable () -> Unit = {},
 @Composable
 fun TabsPage(browser: Browser, onBack: () -> Unit) {
     val groups = browser.tabs.map { it.group }.filter { it.isNotEmpty() }.distinct()
+    val bounds = remember { mutableMapOf<Tab, Rect>() }
+    var dragged by remember { mutableStateOf<Tab?>(null) }
+    var shift by remember { mutableStateOf(Offset.Zero) }
+    var finger by remember { mutableStateOf(Offset.Zero) }
+
+    fun drop() {
+        val item = dragged
+        val target = browser.tabs.firstOrNull { it != item && bounds[it]?.contains(finger) == true }
+        if (item != null && target != null) {
+            if (target.group.isEmpty()) target.group = generateSequence(1) { it + 1 }.map { "Grup $it" }.first { it !in groups }
+            item.group = target.group
+        }
+        dragged = null
+        shift = Offset.Zero
+    }
+
     Page("${browser.tabs.size} tab", onBack, {
         Button({ browser.newTab(); onBack() }) {
             Icon(Icons.Default.AddToPhotos, null)
@@ -132,7 +156,36 @@ fun TabsPage(browser: Browser, onBack: () -> Unit) {
                         if (group.isNotEmpty()) TextButton({ members.forEach { browser.close(it) } }) { Text("Tutup grup") }
                     }
                 }
-                items(members) { TabCard(browser, it, groups, onBack) }
+                items(members) { item ->
+                    DisposableEffect(item) { onDispose { bounds.remove(item) } }
+                    Box(
+                        Modifier
+                            .zIndex(if (dragged == item) 1f else 0f)
+                            .onGloballyPositioned { bounds[item] = it.boundsInRoot() }
+                            .graphicsLayer {
+                                if (dragged == item) {
+                                    translationX = shift.x
+                                    translationY = shift.y
+                                    alpha = 0.85f
+                                }
+                            }
+                            .pointerInput(item) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        dragged = item
+                                        finger = (bounds[item]?.topLeft ?: Offset.Zero) + it
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        shift += amount
+                                        finger += amount
+                                    },
+                                    onDragEnd = { drop() },
+                                    onDragCancel = { dragged = null; shift = Offset.Zero }
+                                )
+                            }
+                    ) { TabCard(browser, item, groups, onBack) }
+                }
             }
         }
     }
