@@ -5,14 +5,14 @@ plugins {
 }
 
 android {
-    namespace = "com.fourtrays.orbit"
+    namespace = "com.fourcollective.orbit"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.fourtrays.orbit"
+        applicationId = "com.fourcollective.orbit"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -27,6 +27,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation(platform("androidx.compose:compose-bom:2025.06.01"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
