@@ -82,8 +82,8 @@ private val gambling = Regex("slot\\d|slotgacor|gacor|togel|judionline|sbobet|ma
 
 private const val HIDE_ADS = """(()=>{if(window.__ob)return;window.__ob=1;const s=document.createElement('style');s.textContent='ins.adsbygoogle,[id^="google_ads"],[id^="div-gpt-ad"],iframe[src*="doubleclick"],.ad-banner,.adsbox,.advertisement{display:none!important}';document.documentElement.appendChild(s);
 const bad=/slot|gacor|togel|judi|casino|bet\d|maxwin/i,hide=e=>e.style.setProperty('display','none','important');
-const run=()=>document.querySelectorAll('a[href]').forEach(a=>{const out=a.host&&a.host!==location.host,img=a.querySelector('img');if(out&&(bad.test(a.href)||img&&(/\.gif/i.test(img.src)||/sponsored|nofollow/.test(a.rel)||bad.test(img.alt))))hide(a);else if(out){const c=getComputedStyle(a),r=a.getBoundingClientRect();if(/fixed|absolute/.test(c.position)&&r.width*r.height>innerWidth*innerHeight/2)hide(a)}});
-let t;new MutationObserver(()=>{clearTimeout(t);t=setTimeout(run,300)}).observe(document.documentElement,{childList:true,subtree:true});run()})()"""
+const seen=new WeakSet(),run=()=>document.querySelectorAll('a[href]').forEach(a=>{if(seen.has(a))return;if(a.firstElementChild)seen.add(a);const out=a.host&&a.host!==location.host,img=a.querySelector('img');if(out&&(bad.test(a.href)||img&&(/\.gif/i.test(img.src)||/sponsored|nofollow/.test(a.rel)||bad.test(img.alt))))hide(a);else if(out){const c=getComputedStyle(a),r=a.getBoundingClientRect();if(/fixed|absolute/.test(c.position)&&r.width*r.height>innerWidth*innerHeight/2)hide(a)}});
+let t=0;new MutationObserver(()=>{if(!t)t=setTimeout(()=>{t=0;run()},2000)}).observe(document.documentElement,{childList:true,subtree:true});run()})()"""
 
 class Browser(private val context: Context) {
     val prefs = context.getSharedPreferences("orbit", Context.MODE_PRIVATE)

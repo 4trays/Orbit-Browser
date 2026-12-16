@@ -48,10 +48,13 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit) 
     val hold by rememberUpdatedState(onHold)
     var x by remember { mutableStateOf(browser.prefs.getFloat("x", 0.5f)) }
     var y by remember { mutableStateOf(browser.prefs.getFloat("y", 0.95f)) }
-    val spin by rememberInfiniteTransition(label = "orb").animateFloat(
-        0f, 360f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "spin"
-    )
     val loading = progress < 100
+    val spin = if (loading) {
+        val value by rememberInfiniteTransition(label = "orb").animateFloat(
+            0f, 360f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "spin"
+        )
+        value
+    } else 0f
 
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val size = with(LocalDensity.current) { 68.dp.toPx() }
