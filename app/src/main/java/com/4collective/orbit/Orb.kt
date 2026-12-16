@@ -1,6 +1,17 @@
 package com.fourcollective.orbit
 
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.os.Build
+import android.widget.ImageView
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import java.io.File
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -86,16 +97,14 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit) 
                 },
             contentAlignment = Alignment.Center
         ) {
-            Canvas(Modifier.fillMaxSize()) {
-                orbBody(browser.shape)
-                if (loading) orbLoading(browser.loader, spin, progress)
-            }
+            OrbFace(browser, browser.shape, Modifier.fillMaxSize())
+            if (loading) Canvas(Modifier.fillMaxSize()) { orbLoading(browser.loader, spin, progress) }
             if (loading) Text("$progress", color = Color.White, fontSize = 11.sp)
         }
     }
 }
 
-val orbShapes = listOf("Planet", "Atom", "Heksagon", "Kristal", "Bintang")
+val orbShapes = listOf("Planet", "Atom", "Heksagon", "Kristal", "Bintang", "Gambar galeri")
 val orbLoaders = listOf("Komet", "Radar", "Titik", "Segmen", "Denyut")
 
 private val cyan = Color(0xFF22D3EE)
@@ -175,5 +184,40 @@ private fun DrawScope.orbLoading(style: Int, spin: Float, progress: Int) {
             drawCircle(Brush.sweepGradient(listOf(Color.Transparent, violet, cyan)), r * 0.92f, style = Stroke(r * 0.12f))
             drawCircle(Color.White, r * 0.09f, Offset(center.x + r * 0.92f, center.y))
         }
+    }
+}
+
+@Composable
+fun OrbFace(browser: Browser, shape: Int, modifier: Modifier) {
+    val file = File(LocalContext.current.filesDir, "orb")
+    if (shape == 5 && file.exists()) key(browser.orbVersion) {
+        AndroidView(
+            factory = { context ->
+                ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    runCatching {
+                        if (Build.VERSION.SDK_INT >= 28) {
+                            val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) { decoder, info, _ ->
+                                decoder.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / 300))
+                            }
+                            setImageDrawable(drawable)
+                            (drawable as? AnimatedImageDrawable)?.start()
+                        } else setImageBitmap(BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 4 }))
+                    }
+                }
+            },
+            modifier = modifier.clip(CircleShape)
+        )
+    } else Canvas(modifier) { orbBody(shape) }
+}
+
+@Composable
+fun OrbPreview(browser: Browser, shape: Int, loader: Int?) {
+    val spin by rememberInfiniteTransition(label = "preview").animateFloat(
+        0f, 360f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "spin"
+    )
+    Box(Modifier.size(40.dp)) {
+        OrbFace(browser, shape, Modifier.fillMaxSize().graphicsLayer { if (loader == null && shape != 5) rotationZ = spin })
+        if (loader != null) Canvas(Modifier.fillMaxSize()) { orbLoading(loader, spin, (spin / 3.6f).toInt()) }
     }
 }

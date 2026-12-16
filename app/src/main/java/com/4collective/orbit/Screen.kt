@@ -70,6 +70,11 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         context.startActivity(Intent.createChooser(send, null))
     }
 
+    val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (android.os.Build.VERSION.SDK_INT >= 33) notify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     LaunchedEffect(incoming) {
         if (incoming != null) {
             go(incoming)
@@ -93,10 +98,10 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable { close() })
             Column(Modifier.align(if (panel == Panel.Search) Alignment.TopCenter else Alignment.BottomCenter)) {
             val found = browser.video
-            if (panel == Panel.Nav && found != null) {
-                Button({ browser.saveVideo(found); close() }, Modifier.padding(start = 16.dp, bottom = 8.dp)) {
-                    Icon(Icons.Default.Download, null)
-                    Text("  Download video")
+            if (panel == Panel.Nav) {
+                Row(Modifier.padding(start = 16.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
+                    if (found != null) Action(Icons.Default.Download, "Download video") { browser.saveVideo(found); close() }
+                    if (browser.desktop) Action(Icons.Default.Code, "Inspect element") { browser.inspect(); close() }
                 }
             }
             Surface(
@@ -162,8 +167,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                     Toggle("Mode desktop", browser.desktop) { browser.toggle(it, browser.offline) }
                                     Toggle("Utamakan cache", browser.offline) { browser.toggle(browser.desktop, it) }
                                     HomePicker(browser)
-                                    Choice("Bentuk orb", orbShapes, browser.shape) { browser.style(it, browser.loader) }
-                                    Choice("Loading orb", orbLoaders, browser.loader) { browser.style(browser.shape, it) }
+                                    OrbSettings(browser)
                                     Entry("Riwayat", "") { panel = Panel.History }
                                     Entry("Hapus data penjelajahan", "Riwayat, cookie, cache, penyimpanan situs") { browser.clearData(); close() }
                                 }

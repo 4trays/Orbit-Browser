@@ -25,6 +25,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.net.URL
 import kotlin.concurrent.thread
 
 data class Visit(val title: String, val url: String)
@@ -36,6 +38,7 @@ class Tab(val web: WebView, val view: SwipeRefreshLayout) {
     var canBack by mutableStateOf(false)
     var group by mutableStateOf("")
     val videos = mutableListOf<String>()
+    var opener: String? = null
     var shot by mutableStateOf<ImageBitmap?>(null)
 
     fun snap() {
@@ -50,10 +53,10 @@ class Tab(val web: WebView, val view: SwipeRefreshLayout) {
 }
 
 val engines = listOf(
+    Triple("DuckDuckGo", "https://duckduckgo.com/", "https://duckduckgo.com/?q="),
     Triple("Yandex", "https://yandex.com/", "https://yandex.com/search/?text="),
     Triple("Google", "https://www.google.com/", "https://www.google.com/search?q="),
-    Triple("Brave", "https://search.brave.com/", "https://search.brave.com/search?q="),
-    Triple("DuckDuckGo", "https://duckduckgo.com/", "https://duckduckgo.com/?q=")
+    Triple("Brave", "https://search.brave.com/", "https://search.brave.com/search?q=")
 )
 
 fun isAddress(text: String) = text.startsWith("http://") || text.startsWith("https://") || (!text.contains(' ') && text.contains('.'))
@@ -78,7 +81,12 @@ data class Media(val url: String, val video: Boolean, val frame: String)
 
 private val adHosts = listOf("doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com", "google-analytics.com", "googletagservices.com", "adnxs.com", "adsrvr.org", "criteo.com", "criteo.net", "taboola.com", "outbrain.com", "popads.net", "popcash.net", "propellerads.com", "onclickads.net", "adsterra.com", "exoclick.com", "mgid.com", "pubmatic.com", "rubiconproject.com", "openx.net", "amazon-adsystem.com", "an.yandex.ru", "scorecardresearch.com", "adform.net", "smartadserver.com", "unityads.unity3d.com", "applovin.com", "hilltopads.net")
 
-private const val HIDE_ADS = """(()=>{const s=document.createElement('style');s.textContent='ins.adsbygoogle,[id^="google_ads"],[id^="div-gpt-ad"],iframe[src*="doubleclick"],.ad-banner,.adsbox,.advertisement{display:none!important}';document.documentElement.appendChild(s)})()"""
+private val gambling = Regex("slot\\d|slotgacor|gacor|togel|judionline|sbobet|maxwin|casino|bet\\d{2,}")
+
+private const val HIDE_ADS = """(()=>{if(window.__ob)return;window.__ob=1;const s=document.createElement('style');s.textContent='ins.adsbygoogle,[id^="google_ads"],[id^="div-gpt-ad"],iframe[src*="doubleclick"],.ad-banner,.adsbox,.advertisement{display:none!important}';document.documentElement.appendChild(s);
+const bad=/slot|gacor|togel|judi|casino|bet\d|maxwin/i,hide=e=>e.style.setProperty('display','none','important');
+const run=()=>document.querySelectorAll('a[href]').forEach(a=>{const out=a.host&&a.host!==location.host,img=a.querySelector('img');if(out&&(bad.test(a.href)||img&&(/\.gif/i.test(img.src)||/sponsored|nofollow/.test(a.rel)||bad.test(img.alt))))hide(a);else if(out){const c=getComputedStyle(a),r=a.getBoundingClientRect();if(/fixed|absolute/.test(c.position)&&r.width*r.height>innerWidth*innerHeight/2)hide(a)}});
+let t;new MutationObserver(()=>{clearTimeout(t);t=setTimeout(run,300)}).observe(document.documentElement,{childList:true,subtree:true});run()})()"""
 
 class Browser(private val context: Context) {
     val prefs = context.getSharedPreferences("orbit", Context.MODE_PRIVATE)
@@ -92,6 +100,9 @@ class Browser(private val context: Context) {
     var loader by mutableStateOf(prefs.getInt("loader", 0))
     var media by mutableStateOf<Media?>(null)
     var video by mutableStateOf<String?>(null)
+    var orbVersion by mutableStateOf(0)
+    @Volatile private var hosts = emptySet<String>()
+    private var devtools: String? = null
     val searches = mutableStateListOf<String>()
     val history = mutableStateListOf<Visit>()
     val tab get() = tabs[index]
@@ -109,6 +120,51 @@ class Browser(private val context: Context) {
             for (i in 0 until array.length()) searches.add(array.getString(i))
         }
         newTab()
+        loadHosts()
+    }
+
+    private fun loadHosts() = thread {
+        val file = File(context.filesDir, "hosts")
+        fun parse() {
+            if (file.exists()) hosts = file.useLines { lines -> lines.filter { it.startsWith("0.0.0.0 ") }.map { it.substring(8).substringBefore(' ') }.toHashSet() }
+        }
+        runCatching {
+            parse()
+            if (System.currentTimeMillis() - file.lastModified() > 7 * 86400000L) {
+                val temp = File(context.filesDir, "hosts.tmp")
+                URL("https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/gambling/hosts").openStream().use { input -> temp.outputStream().use { input.copyTo(it) } }
+                temp.renameTo(file)
+                parse()
+            }
+        }
+    }
+
+    private fun blocked(host: String): Boolean {
+        if (engines.any { host == Uri.parse(it.second).host }) return false
+        if (gambling.containsMatchIn(host) || adHosts.any { host == it || host.endsWith(".$it") }) return true
+        return generateSequence(host) { it.substringAfter('.', "").takeIf { rest -> '.' in rest } }.any { it in hosts }
+    }
+
+    fun setOrbImage(uri: Uri) {
+        runCatching {
+            context.contentResolver.openInputStream(uri)!!.use { input -> File(context.filesDir, "orb").outputStream().use { input.copyTo(it) } }
+        }.onSuccess {
+            orbVersion++
+            style(5, loader)
+        }.onFailure { toast("Gambar gagal dibaca") }
+    }
+
+    fun inspect() {
+        val target = tab
+        fun show() = target.web.evaluateJavascript("if(!window.__dev){(function(define,module,exports){$devtools\n}).call(window);eruda.init();window.__dev=1;eruda.show()}else{window.__dev=3-window.__dev;window.__dev==1?eruda.show():eruda.hide()}", null)
+        if (devtools != null) return show()
+        thread {
+            val code = runCatching { URL("https://cdn.jsdelivr.net/npm/eruda@3.4.1/eruda.min.js").readText() }.getOrNull()
+            target.view.post {
+                devtools = code
+                if (code == null) toast("Gagal memuat inspect element") else show()
+            }
+        }
     }
 
     private fun saveSearches() = prefs.edit().putString("searches", JSONArray(searches.toList()).toString()).apply()
@@ -126,7 +182,7 @@ class Browser(private val context: Context) {
     }
 
     fun saveVideo(url: String) {
-        if (url.contains(".m3u8")) saveStream(context, url, tab.web.settings.userAgentString, tab.url) else save(url)
+        if (url.contains(".m3u8")) DownloadService.start(context, url, tab.web.settings.userAgentString, tab.url) else save(url)
     }
 
     fun toggleAds() {
@@ -356,7 +412,10 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
 
             override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
                 if (!isUserGesture) return false
+                val link = view.hitTestResult.type.let { it == WebView.HitTestResult.SRC_ANCHOR_TYPE || it == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE }
+                val source = if (link) "" else Uri.parse(tab.url).host.orEmpty()
                 val child = newTab(false)
+                child.opener = source
                 (resultMsg.obj as WebView.WebViewTransport).webView = child.web
                 resultMsg.sendToTarget()
                 return true
@@ -367,6 +426,12 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
         webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 tab.videos.clear()
+                val host = Uri.parse(url).host
+                val opener = tab.opener
+                if (host != null) {
+                    tab.opener = null
+                    if (adblock && opener != null && (blocked(host) || (opener.isNotEmpty() && host != opener))) view.post { close(tab) }
+                }
                 tab.url = url
             }
 
@@ -386,7 +451,7 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val host = request.url.host ?: return null
-                val ad = adblock && !request.isForMainFrame && adHosts.any { host == it || host.endsWith(".$it") }
+                val ad = adblock && !request.isForMainFrame && blocked(host)
                 val path = request.url.path.orEmpty().lowercase()
                 if (!ad && listOf(".m3u8", ".mp4", ".webm").any { path.endsWith(it) }) {
                     val link = request.url.toString()
@@ -398,7 +463,7 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val scheme = request.url.scheme
-                if (scheme == "http" || scheme == "https") return false
+                if (scheme == "http" || scheme == "https") return adblock && blocked(request.url.host.orEmpty())
                 if (scheme == "intent") {
                     val fallback = runCatching { Intent.parseUri(request.url.toString(), Intent.URI_INTENT_SCHEME).getStringExtra("browser_fallback_url") }.getOrNull()
                     if (fallback?.startsWith("http") == true) view.loadUrl(fallback)

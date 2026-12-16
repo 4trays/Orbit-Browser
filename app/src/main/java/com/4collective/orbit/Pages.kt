@@ -4,6 +4,8 @@ import android.app.DownloadManager
 import android.content.Context
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.geometry.Offset
@@ -72,21 +74,12 @@ private fun Suggestion(text: String, lead: ImageVector, tail: ImageVector, onTai
 
 @Composable
 fun HomePicker(browser: Browser) {
-    var open by remember { mutableStateOf(false) }
     var custom by remember { mutableStateOf(engines.none { it.second == browser.homepage }) }
     var url by remember { mutableStateOf(browser.homepage) }
-    val label = if (custom) "URL kustom" else engines.firstOrNull { it.second == browser.homepage }?.first ?: "Yandex"
-    Box {
-        OutlinedButton({ open = true }, Modifier.fillMaxWidth()) {
-            Text("Beranda: $label", Modifier.weight(1f))
-            Icon(Icons.Default.ArrowDropDown, null)
-        }
-        DropdownMenu(open, { open = false }) {
-            engines.forEach { engine ->
-                DropdownMenuItem({ Text(engine.first) }, { custom = false; open = false; browser.saveHome(engine.second) })
-            }
-            DropdownMenuItem({ Text("URL kustom") }, { custom = true; open = false })
-        }
+    val index = engines.indexOfFirst { it.second == browser.homepage }
+    Choice("Beranda", engines.map { it.first } + "URL kustom", if (custom || index < 0) engines.size else index) {
+        custom = it == engines.size
+        if (!custom) browser.saveHome(engines[it].second)
     }
     if (custom) {
         OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("URL beranda") }, singleLine = true)
@@ -95,15 +88,42 @@ fun HomePicker(browser: Browser) {
 }
 
 @Composable
-fun Choice(label: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+fun OrbSettings(browser: Browser) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
+        if (it != null) browser.setOrbImage(it)
+    }
+    Choice("Bentuk orb", orbShapes, browser.shape, { OrbPreview(browser, it, null) }) {
+        if (it == 5) picker.launch("image/*") else browser.style(it, browser.loader)
+    }
+    Choice("Loading orb", orbLoaders, browser.loader, { OrbPreview(browser, browser.shape, it) }) { browser.style(browser.shape, it) }
+}
+
+@Composable
+private fun Choice(label: String, options: List<String>, selected: Int, preview: (@Composable (Int) -> Unit)? = null, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton({ open = true }, Modifier.fillMaxWidth()) {
-            Text("$label: ${options[selected]}", Modifier.weight(1f))
-            Icon(Icons.Default.ArrowDropDown, null)
+    Box(Modifier.padding(vertical = 4.dp)) {
+        OutlinedCard({ open = true }, Modifier.fillMaxWidth()) {
+            Row(Modifier.height(64.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (preview != null) {
+                    preview(selected)
+                    Spacer(Modifier.width(14.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(options[selected])
+                }
+                Icon(Icons.Default.ArrowDropDown, null)
+            }
         }
-        DropdownMenu(open, { open = false }) {
-            options.forEachIndexed { i, name -> DropdownMenuItem({ Text(name) }, { open = false; onPick(i) }) }
+        DropdownMenu(open, { open = false }, Modifier.fillMaxWidth(0.85f)) {
+            options.forEachIndexed { i, name ->
+                DropdownMenuItem(
+                    text = { Text(name) },
+                    onClick = { open = false; onPick(i) },
+                    leadingIcon = if (preview != null) { { preview(i) } } else null,
+                    trailingIcon = if (i == selected) { { Icon(Icons.Default.Check, null) } } else null
+                )
+            }
         }
     }
 }
@@ -147,7 +167,7 @@ fun TabsPage(browser: Browser, onBack: () -> Unit) {
             Text("  Tab baru")
         }
     }) {
-        LazyVerticalGrid(GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             (groups + "").forEach { group ->
                 val members = browser.tabs.filter { it.group == group }
                 if (groups.isNotEmpty() && members.isNotEmpty()) item(span = { GridItemSpan(2) }) {
@@ -260,8 +280,20 @@ fun DownloadsPage(onBack: () -> Unit) {
         return
     }
     Page("Unduhan", onBack) {
-        if (list.isEmpty()) Text("Belum ada unduhan", Modifier.padding(12.dp))
+        if (list.isEmpty() && jobs.isEmpty()) Text("Belum ada unduhan", Modifier.padding(12.dp))
         LazyColumn {
+            items(jobs.toList()) { job ->
+                ListItem(
+                    headlineContent = { Text(job.name) },
+                    supportingContent = {
+                        Column {
+                            Text(if (job.total > 0) "Mengunduh ${job.done * 100 / job.total}%" else "Menyiapkan")
+                            LinearProgressIndicator({ if (job.total > 0) job.done.toFloat() / job.total else 0f }, Modifier.fillMaxWidth())
+                        }
+                    },
+                    leadingContent = { Icon(Icons.Default.Downloading, null) }
+                )
+            }
             items(list, key = { it.id }) { item ->
                 ListItem(
                     headlineContent = { Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
@@ -271,10 +303,10 @@ fun DownloadsPage(onBack: () -> Unit) {
                                 DownloadManager.STATUS_SUCCESSFUL -> Formatter.formatFileSize(context, item.total)
                                 DownloadManager.STATUS_FAILED -> "Gagal"
                                 DownloadManager.STATUS_PAUSED -> "Dijeda"
-                                else -> "Mengunduh ${Formatter.formatFileSize(context, item.done)}"
+                                else -> "Mengunduh ${Formatter.formatFileSize(context, item.done)}" + if (item.total > 0) " (${item.done * 100 / item.total}%)" else ""
                             }
                             Text("$state · ${DateUtils.getRelativeTimeSpanString(item.time)}")
-                            if (item.status == DownloadManager.STATUS_RUNNING && item.total > 0) LinearProgressIndicator({ item.done.toFloat() / item.total }, Modifier.fillMaxWidth())
+                            if (item.status != DownloadManager.STATUS_SUCCESSFUL && item.status != DownloadManager.STATUS_FAILED && item.total > 0) LinearProgressIndicator({ item.done.toFloat() / item.total }, Modifier.fillMaxWidth())
                         }
                     },
                     leadingContent = { Icon(Icons.Default.InsertDriveFile, null) },
