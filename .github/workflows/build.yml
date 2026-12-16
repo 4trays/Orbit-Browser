@@ -1,5 +1,5 @@
 name: Build APK
-on:
+n:
   push:
   workflow_dispatch:
 jobs:
