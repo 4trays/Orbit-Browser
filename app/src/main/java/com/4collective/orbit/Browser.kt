@@ -1,7 +1,6 @@
 package com.fourcollective.orbit
 
 import android.annotation.SuppressLint
-import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -10,8 +9,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
 import android.os.Message
 import android.util.Base64
 import android.view.ViewGroup.LayoutParams
@@ -182,7 +179,7 @@ class Browser(private val context: Context) {
     }
 
     fun saveVideo(url: String) {
-        if (url.contains(".m3u8")) DownloadService.start(context, url, tab.web.settings.userAgentString, tab.url) else save(url)
+        save(url)
     }
 
     fun toggleAds() {
@@ -370,19 +367,9 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
 
     private fun download(url: String, agent: String, disposition: String?, mime: String?) {
         if (!url.startsWith("http")) return toast("Jenis unduhan ini belum didukung")
-        val name = URLUtil.guessFileName(url, disposition, mime)
-        runCatching {
-            val request = DownloadManager.Request(Uri.parse(url))
-                .setTitle(name)
-                .setMimeType(mime)
-                .addRequestHeader("User-Agent", agent)
-                .addRequestHeader("Referer", tab.url)
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
-            if (Build.VERSION.SDK_INT >= 29) request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
-            else request.setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, name)
-            context.getSystemService(DownloadManager::class.java).enqueue(request)
-        }.onSuccess { toast("Mengunduh $name") }.onFailure { toast("Unduhan gagal") }
+        val name = if (url.substringBefore('?').endsWith(".m3u8")) "video-${System.currentTimeMillis()}.ts" else URLUtil.guessFileName(url, disposition, mime)
+        DownloadService.add(context, url, agent, tab.url, name, mime.orEmpty())
+        toast("Mengunduh $name")
     }
 
     @SuppressLint("SetJavaScriptEnabled")

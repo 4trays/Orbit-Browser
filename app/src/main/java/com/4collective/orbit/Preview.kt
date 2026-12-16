@@ -1,6 +1,5 @@
 package com.fourcollective.orbit
 
-import android.app.DownloadManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -31,13 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 
 @Composable
-fun Preview(manager: DownloadManager, id: Long, name: String, onBack: () -> Unit) {
+fun Preview(uri: Uri, name: String, type: String, onBack: () -> Unit) {
     val context = LocalContext.current
-    val uri = remember(id) { manager.getUriForDownloadedFile(id) }
-    val mime = remember(id) {
-        MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
-            ?: manager.getMimeTypeForDownloadedFile(id).orEmpty()
-    }
+    val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: type
     fun external() {
         runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
@@ -46,7 +41,6 @@ fun Preview(manager: DownloadManager, id: Long, name: String, onBack: () -> Unit
     BackHandler(onBack = onBack)
     Page(name, onBack, { IconButton({ external() }) { Icon(Icons.Default.OpenInNew, "Buka di aplikasi lain") } }) {
         when {
-            uri == null -> Text("File sudah tidak ada")
             mime.startsWith("image/") -> Picture(uri)
             mime.startsWith("video/") || mime.startsWith("audio/") -> AndroidView(
                 factory = {

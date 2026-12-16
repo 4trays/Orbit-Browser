@@ -1,8 +1,6 @@
 package com.fourcollective.orbit
 
-import android.app.DownloadManager
-import android.content.Context
-import android.text.format.DateUtils
+import android.net.Uri
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -245,73 +243,48 @@ private fun TabCard(browser: Browser, item: Tab, groups: List<String>, onBack: (
     }
 }
 
-private data class Item(val id: Long, val name: String, val status: Int, val done: Long, val total: Long, val time: Long)
-
-private fun load(manager: DownloadManager) = buildList {
-    manager.query(DownloadManager.Query()).use {
-        fun long(column: String) = it.getLong(it.getColumnIndexOrThrow(column))
-        while (it.moveToNext()) add(
-            Item(
-                long(DownloadManager.COLUMN_ID),
-                it.getString(it.getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)).orEmpty(),
-                long(DownloadManager.COLUMN_STATUS).toInt(),
-                long(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR),
-                long(DownloadManager.COLUMN_TOTAL_SIZE_BYTES),
-                long(DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP)
-            )
-        )
-    }
-}.sortedByDescending { it.time }
-
 @Composable
 fun DownloadsPage(onBack: () -> Unit) {
     val context = LocalContext.current
-    val manager = remember { context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager }
-    var list by remember { mutableStateOf(load(manager)) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            list = load(manager)
-            delay(1000)
-        }
-    }
-    var preview by remember { mutableStateOf<Long?>(null) }
-    preview?.let { id ->
-        Preview(manager, id, list.firstOrNull { it.id == id }?.name.orEmpty()) { preview = null }
+    remember { Downloads.load(context) }
+    var preview by remember { mutableStateOf<Job?>(null) }
+    preview?.let {
+        Preview(Uri.parse(it.uri), it.name, it.mime) { preview = null }
         return
     }
     Page("Unduhan", onBack) {
-        if (list.isEmpty() && jobs.isEmpty()) Text("Belum ada unduhan", Modifier.padding(12.dp))
+        if (Downloads.jobs.isEmpty()) Text("Belum ada unduhan", Modifier.padding(12.dp))
         LazyColumn {
-            items(jobs.toList()) { job ->
+            items(Downloads.jobs.toList(), key = { it.id }) { job ->
                 ListItem(
-                    headlineContent = { Text(job.name) },
+                    headlineContent = { Text(job.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     supportingContent = {
                         Column {
-                            Text(if (job.total > 0) "Mengunduh ${job.done * 100 / job.total}%" else "Menyiapkan")
-                            LinearProgressIndicator({ if (job.total > 0) job.done.toFloat() / job.total else 0f }, Modifier.fillMaxWidth())
+                            val size = Formatter.formatFileSize(context, job.done)
+                            val percent = if (job.percent >= 0) " (${job.percent}%)" else ""
+                            Text(when (job.state) {
+                                State.RUNNING -> "Mengunduh $size$percent"
+                                State.PAUSED -> "Dijeda $size$percent"
+                                State.FAILED -> job.error.ifEmpty { "Gagal" }
+                                State.DONE -> size
+                            })
+                            if (job.state != State.DONE && job.percent >= 0) LinearProgressIndicator({ job.percent / 100f }, Modifier.fillMaxWidth())
+                            else if (job.state == State.RUNNING) LinearProgressIndicator(Modifier.fillMaxWidth())
                         }
                     },
-                    leadingContent = { Icon(Icons.Default.Downloading, null) }
-                )
-            }
-            items(list, key = { it.id }) { item ->
-                ListItem(
-                    headlineContent = { Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = {
-                        Column {
-                            val state = when (item.status) {
-                                DownloadManager.STATUS_SUCCESSFUL -> Formatter.formatFileSize(context, item.total)
-                                DownloadManager.STATUS_FAILED -> "Gagal"
-                                DownloadManager.STATUS_PAUSED -> "Dijeda"
-                                else -> "Mengunduh ${Formatter.formatFileSize(context, item.done)}" + if (item.total > 0) " (${item.done * 100 / item.total}%)" else ""
+                    trailingContent = {
+                        Row {
+                            if (job.state == State.DONE) IconButton({ DownloadService.delete(context, job) }) { Icon(Icons.Default.Delete, "Hapus") }
+                            else {
+                                val running = job.state == State.RUNNING
+                                IconButton({ DownloadService.send(context, if (running) "pause" else "resume", job.id) }) {
+                                    Icon(if (running) Icons.Default.Pause else Icons.Default.PlayArrow, if (running) "Jeda" else "Lanjut")
+                                }
+                                IconButton({ DownloadService.send(context, "cancel", job.id) }) { Icon(Icons.Default.Close, "Batal") }
                             }
-                            Text("$state · ${DateUtils.getRelativeTimeSpanString(item.time)}")
-                            if (item.status != DownloadManager.STATUS_SUCCESSFUL && item.status != DownloadManager.STATUS_FAILED && item.total > 0) LinearProgressIndicator({ item.done.toFloat() / item.total }, Modifier.fillMaxWidth())
                         }
                     },
-                    leadingContent = { Icon(Icons.Default.InsertDriveFile, null) },
-                    trailingContent = { IconButton({ manager.remove(item.id); list = load(manager) }) { Icon(Icons.Default.Delete, "Hapus") } },
-                    modifier = Modifier.clickable { if (item.status == DownloadManager.STATUS_SUCCESSFUL) preview = item.id }
+                    modifier = Modifier.clickable { if (job.state == State.DONE) preview = job }
                 )
             }
         }
