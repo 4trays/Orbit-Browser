@@ -2,10 +2,8 @@ package com.fourcollective.orbit
 
 import android.app.DownloadManager
 import android.content.Context
-import android.content.Intent
 import android.text.format.DateUtils
 import android.text.format.Formatter
-import android.widget.Toast
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -89,7 +87,21 @@ fun HomePicker(browser: Browser) {
 }
 
 @Composable
-private fun Page(title: String, onBack: () -> Unit, action: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
+fun Choice(label: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton({ open = true }, Modifier.fillMaxWidth()) {
+            Text("$label: ${options[selected]}", Modifier.weight(1f))
+            Icon(Icons.Default.ArrowDropDown, null)
+        }
+        DropdownMenu(open, { open = false }) {
+            options.forEachIndexed { i, name -> DropdownMenuItem({ Text(name) }, { open = false; onPick(i) }) }
+        }
+    }
+}
+
+@Composable
+fun Page(title: String, onBack: () -> Unit, action: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.systemBarsPadding().padding(horizontal = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -189,6 +201,11 @@ fun DownloadsPage(onBack: () -> Unit) {
             delay(1000)
         }
     }
+    var preview by remember { mutableStateOf<Long?>(null) }
+    preview?.let { id ->
+        Preview(manager, id, list.firstOrNull { it.id == id }?.name.orEmpty()) { preview = null }
+        return
+    }
     Page("Unduhan", onBack) {
         if (list.isEmpty()) Text("Belum ada unduhan", Modifier.padding(12.dp))
         LazyColumn {
@@ -209,14 +226,7 @@ fun DownloadsPage(onBack: () -> Unit) {
                     },
                     leadingContent = { Icon(Icons.Default.InsertDriveFile, null) },
                     trailingContent = { IconButton({ manager.remove(item.id); list = load(manager) }) { Icon(Icons.Default.Delete, "Hapus") } },
-                    modifier = Modifier.clickable {
-                        runCatching {
-                            val view = Intent(Intent.ACTION_VIEW)
-                                .setDataAndType(manager.getUriForDownloadedFile(item.id), manager.getMimeTypeForDownloadedFile(item.id))
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            context.startActivity(view)
-                        }.onFailure { Toast.makeText(context, "File tidak bisa dibuka", Toast.LENGTH_SHORT).show() }
-                    }
+                    modifier = Modifier.clickable { if (item.status == DownloadManager.STATUS_SUCCESSFUL) preview = item.id }
                 )
             }
         }

@@ -119,6 +119,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                 Action(Icons.Default.Settings, "Pengaturan") { panel = Panel.Settings }
                                 Action(Icons.Default.Download, "Unduhan") { panel = Panel.Downloads }
                                 Action(Icons.Default.Translate, "Terjemahkan") { browser.translate(); close() }
+                                Action(if (browser.adblock) Icons.Default.Shield else Icons.Default.GppBad, "Pemblokir iklan") { browser.toggleAds(); close() }
                                 FilledTonalIconButton({ tab.snap(); panel = Panel.Tabs }, Modifier.size(52.dp)) {
                                     Box(Modifier.size(26.dp).border(2.dp, LocalContentColor.current, RoundedCornerShape(7.dp)), Alignment.Center) {
                                         Text("${browser.tabs.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -139,6 +140,8 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                     Toggle("Mode desktop", browser.desktop) { browser.toggle(it, browser.offline) }
                                     Toggle("Utamakan cache", browser.offline) { browser.toggle(browser.desktop, it) }
                                     HomePicker(browser)
+                                    Choice("Bentuk orb", orbShapes, browser.shape) { browser.style(it, browser.loader) }
+                                    Choice("Loading orb", orbLoaders, browser.loader) { browser.style(browser.shape, it) }
                                     Entry("Riwayat", "") { panel = Panel.History }
                                     Entry("Hapus data penjelajahan", "Riwayat, cookie, cache, penyimpanan situs") { browser.clearData(); close() }
                                 }
@@ -158,6 +161,26 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
 
         if (panel == Panel.Tabs) TabsPage(browser) { close() }
         if (panel == Panel.Downloads) DownloadsPage { close() }
+
+        browser.media?.let { item ->
+            val kind = if (item.video) "video" else "gambar"
+            fun act(block: () -> Unit) {
+                block()
+                browser.media = null
+            }
+            AlertDialog(
+                onDismissRequest = { browser.media = null },
+                confirmButton = {},
+                title = { Text(item.url, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp) },
+                text = {
+                    Column {
+                        Entry("Download $kind", "") { act { browser.save(item.url) } }
+                        Entry("Salin URL", "") { act { browser.copy(item.url) } }
+                        Entry("Cari $kind di Google Lens", "") { act { browser.lens(item) } }
+                    }
+                }
+            )
+        }
 
         if (panel == Panel.None) {
             Orb(browser, tab.progress, onTap = { panel = Panel.Search }, onHold = { panel = Panel.Nav })

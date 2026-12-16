@@ -2,6 +2,8 @@ package com.fourcollective.orbit
 
 import android.annotation.SuppressLint
 import android.app.DownloadManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -21,6 +23,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import kotlin.concurrent.thread
 
@@ -70,6 +73,12 @@ fun pretty(url: String): String {
     return if (query != null) "$host › $query" else host + uri.path.orEmpty().trimEnd('/').replace("/", " › ")
 }
 
+data class Media(val url: String, val video: Boolean, val frame: String)
+
+private val adHosts = listOf("doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com", "google-analytics.com", "googletagservices.com", "adnxs.com", "adsrvr.org", "criteo.com", "criteo.net", "taboola.com", "outbrain.com", "popads.net", "popcash.net", "propellerads.com", "onclickads.net", "adsterra.com", "exoclick.com", "mgid.com", "pubmatic.com", "rubiconproject.com", "openx.net", "amazon-adsystem.com", "an.yandex.ru", "scorecardresearch.com", "adform.net", "smartadserver.com", "unityads.unity3d.com", "applovin.com", "hilltopads.net")
+
+private const val HIDE_ADS = """(()=>{const s=document.createElement('style');s.textContent='ins.adsbygoogle,[id^="google_ads"],[id^="div-gpt-ad"],iframe[src*="doubleclick"],.ad-banner,.adsbox,.advertisement{display:none!important}';document.documentElement.appendChild(s)})()"""
+
 class Browser(private val context: Context) {
     val prefs = context.getSharedPreferences("orbit", Context.MODE_PRIVATE)
     val tabs = mutableStateListOf<Tab>()
@@ -77,6 +86,10 @@ class Browser(private val context: Context) {
     var desktop by mutableStateOf(prefs.getBoolean("desktop", false))
     var offline by mutableStateOf(prefs.getBoolean("offline", false))
     var homepage by mutableStateOf(prefs.getString("home", "").orEmpty().ifBlank { engines[0].second })
+    var adblock by mutableStateOf(prefs.getBoolean("adblock", true))
+    var shape by mutableStateOf(prefs.getInt("shape", 0))
+    var loader by mutableStateOf(prefs.getInt("loader", 0))
+    var media by mutableStateOf<Media?>(null)
     val searches = mutableStateListOf<String>()
     val history = mutableStateListOf<Visit>()
     val tab get() = tabs[index]
@@ -97,6 +110,67 @@ class Browser(private val context: Context) {
     }
 
     private fun saveSearches() = prefs.edit().putString("searches", JSONArray(searches.toList()).toString()).apply()
+
+    fun toggleAds() {
+        adblock = !adblock
+        prefs.edit().putBoolean("adblock", adblock).apply()
+        tab.web.reload()
+        toast(if (adblock) "Pemblokir iklan aktif" else "Pemblokir iklan mati")
+    }
+
+    fun style(newShape: Int, newLoader: Int) {
+        shape = newShape
+        loader = newLoader
+        prefs.edit().putInt("shape", shape).putInt("loader", loader).apply()
+    }
+
+    fun copy(text: String) {
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("url", text))
+        toast("URL disalin")
+    }
+
+    fun save(url: String) = download(url, tab.web.settings.userAgentString, null, MimeTypeMap.getSingleton().getMimeTypeFromExtension(MimeTypeMap.getFileExtensionFromUrl(url)))
+
+    fun lens(item: Media) {
+        val source = item.frame.ifEmpty { item.url }
+        if (source.startsWith("data:")) upload(tab, source.substringAfter(","))
+        else if (source.startsWith("http") && !(item.video && item.frame.isEmpty())) open("https://lens.google.com/uploadbyurl?url=${Uri.encode(source)}")
+        else toast("Video ini tidak bisa dicari")
+    }
+
+    private fun upload(target: Tab, data: String) {
+        val html = """<form method="post" enctype="multipart/form-data" action="https://lens.google.com/v3/upload?ep=ccm&st=${System.currentTimeMillis()}"><input type="file" name="encoded_image"></form>
+<script>const b=atob("$data"),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);const d=new DataTransfer();d.items.add(new File([a],"image.jpg",{type:"image/jpeg"}));document.forms[0][0].files=d.files;document.forms[0].submit()</script>"""
+        target.web.loadDataWithBaseURL("https://lens.google.com/", html, "text/html", "utf-8", null)
+    }
+
+    private fun probe(web: WebView, x: Float, y: Float, image: String?) {
+        val script = """(()=>{const v=window.visualViewport,l=document.elementsFromPoint(v.offsetLeft+$x*v.width,v.offsetTop+$y*v.height);
+let e=l.find(n=>n.tagName==='VIDEO');if(e){let f='';try{const c=document.createElement('canvas');c.width=e.videoWidth;c.height=e.videoHeight;c.getContext('2d').drawImage(e,0,0);if(c.width)f=c.toDataURL('image/jpeg',0.8)}catch(_){}
+return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG');return e?{u:e.currentSrc||e.src,v:false,f:''}:null})()"""
+        web.evaluateJavascript(script) { result ->
+            val found = runCatching { JSONObject(result) }.getOrNull()
+            if (found != null) media = Media(found.getString("u"), found.getBoolean("v"), found.optString("f"))
+            else if (image != null) media = Media(image, false, "")
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun longPress(web: WebView) {
+        var x = 0f
+        var y = 0f
+        web.setOnTouchListener { _, event ->
+            x = event.x / web.width
+            y = event.y / web.height
+            false
+        }
+        web.setOnLongClickListener {
+            val hit = web.hitTestResult
+            val image = hit.extra.takeIf { hit.type == WebView.HitTestResult.IMAGE_TYPE || hit.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE }
+            probe(web, x, y, image)
+            image != null
+        }
+    }
 
     fun forget(text: String) {
         searches.remove(text)
@@ -215,9 +289,7 @@ class Browser(private val context: Context) {
             }.getOrNull()
             target.view.post {
                 if (data == null) return@post toast("Gambar gagal dibaca")
-                val html = """<form method="post" enctype="multipart/form-data" action="https://lens.google.com/v3/upload?ep=ccm&st=${System.currentTimeMillis()}"><input type="file" name="encoded_image"></form>
-<script>const b=atob("$data"),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);const d=new DataTransfer();d.items.add(new File([a],"image.jpg",{type:"image/jpeg"}));document.forms[0][0].files=d.files;document.forms[0].submit()</script>"""
-                target.web.loadDataWithBaseURL("https://lens.google.com/", html, "text/html", "utf-8", null)
+                upload(target, data)
             }
         }
     }
@@ -251,6 +323,7 @@ class Browser(private val context: Context) {
         settings.mediaPlaybackRequiresUserGesture = false
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
         apply(this)
+        longPress(this)
         setDownloadListener { url, agent, disposition, mime, _ -> download(url, agent, disposition, mime) }
         webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -279,6 +352,7 @@ class Browser(private val context: Context) {
 
             override fun onPageFinished(view: WebView, url: String) {
                 if (!url.startsWith("http")) return
+                if (adblock) view.evaluateJavascript(HIDE_ADS, null)
                 history.removeAll { it.url == url }
                 history.add(0, Visit(view.title.orEmpty(), url))
                 while (history.size > 200) history.removeAt(history.lastIndex)
@@ -288,6 +362,12 @@ class Browser(private val context: Context) {
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
                 tab.url = url
                 tab.canBack = view.canGoBack()
+            }
+
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val host = request.url.host ?: return null
+                if (!adblock || request.isForMainFrame || adHosts.none { host == it || host.endsWith(".$it") }) return null
+                return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {

@@ -13,7 +13,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -24,7 +25,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @Composable
 fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit) {
@@ -83,21 +87,93 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit) 
             contentAlignment = Alignment.Center
         ) {
             Canvas(Modifier.fillMaxSize()) {
-                val cyan = Color(0xFF22D3EE)
-                val violet = Color(0xFF8B5CF6)
-                val r = this.size.minDimension / 2
-                drawCircle(Brush.radialGradient(listOf(Color(0xFF312E81), Color(0xFF0B1020)), center, r), r * 0.86f)
-                drawCircle(Brush.linearGradient(listOf(cyan, violet)), r * 0.26f)
-                rotate(-25f) {
-                    drawOval(Color.White.copy(alpha = 0.7f), Offset(r * 0.32f, r * 0.72f), Size(r * 1.36f, r * 0.56f), style = Stroke(r * 0.06f))
-                    drawCircle(cyan, r * 0.1f, Offset(r * 1.68f, r))
-                }
-                if (loading) rotate(spin) {
-                    drawCircle(Brush.sweepGradient(listOf(Color.Transparent, violet, cyan)), r * 0.92f, style = Stroke(r * 0.12f))
-                    drawCircle(Color.White, r * 0.09f, Offset(center.x + r * 0.92f, center.y))
-                } else drawCircle(violet.copy(alpha = 0.6f), r * 0.9f, style = Stroke(r * 0.05f, cap = StrokeCap.Round))
+                orbBody(browser.shape)
+                if (loading) orbLoading(browser.loader, spin, progress)
             }
             if (loading) Text("$progress", color = Color.White, fontSize = 11.sp)
+        }
+    }
+}
+
+val orbShapes = listOf("Planet", "Atom", "Heksagon", "Kristal", "Bintang")
+val orbLoaders = listOf("Komet", "Radar", "Titik", "Segmen", "Denyut")
+
+private val cyan = Color(0xFF22D3EE)
+private val violet = Color(0xFF8B5CF6)
+
+private fun DrawScope.polygon(points: Int, outer: Float, inner: Float = outer) = Path().apply {
+    val count = if (inner == outer) points else points * 2
+    for (i in 0 until count) {
+        val radius = if (i % 2 == 0) outer else inner
+        val angle = i * 2 * PI / count - PI / 2
+        val x = center.x + radius * cos(angle).toFloat()
+        val y = center.y + radius * sin(angle).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
+private fun DrawScope.orbBody(shape: Int) {
+    val r = size.minDimension / 2
+    val dark = Color(0xFF0B1020)
+    val glow = Brush.linearGradient(listOf(cyan, violet))
+    when (shape) {
+        1 -> {
+            drawCircle(dark, r * 0.86f)
+            for (angle in listOf(0f, 60f, 120f)) rotate(angle) {
+                drawOval(cyan, Offset(r * 0.28f, r * 0.74f), Size(r * 1.44f, r * 0.52f), style = Stroke(r * 0.05f))
+            }
+            drawCircle(violet, r * 0.18f)
+        }
+        2 -> {
+            drawPath(polygon(6, r * 0.86f), dark)
+            drawPath(polygon(6, r * 0.86f), glow, style = Stroke(r * 0.09f))
+            drawPath(polygon(6, r * 0.36f), glow)
+        }
+        3 -> {
+            drawPath(polygon(4, r * 0.88f), Brush.verticalGradient(listOf(Color(0xFFA5F3FC), Color(0xFF4F46E5))))
+            drawPath(polygon(4, r * 0.48f), Color.White.copy(alpha = 0.45f))
+        }
+        4 -> {
+            drawCircle(dark, r * 0.86f)
+            drawPath(polygon(5, r * 0.66f, r * 0.29f), Brush.linearGradient(listOf(Color(0xFFFDE68A), Color(0xFFF97316))))
+        }
+        else -> {
+            drawCircle(Brush.radialGradient(listOf(Color(0xFF312E81), dark), center, r), r * 0.86f)
+            drawCircle(glow, r * 0.26f)
+            rotate(-25f) {
+                drawOval(Color.White.copy(alpha = 0.7f), Offset(r * 0.32f, r * 0.72f), Size(r * 1.36f, r * 0.56f), style = Stroke(r * 0.06f))
+                drawCircle(cyan, r * 0.1f, Offset(r * 1.68f, r))
+            }
+        }
+    }
+}
+
+private fun DrawScope.orbLoading(style: Int, spin: Float, progress: Int) {
+    val r = size.minDimension / 2
+    val inset = Offset(r * 0.06f, r * 0.06f)
+    val box = Size(r * 1.88f, r * 1.88f)
+    when (style) {
+        1 -> rotate(spin) {
+            drawCircle(Brush.sweepGradient(listOf(Color.Transparent, Color(0x9922C55E))), r * 0.86f)
+            drawLine(Color(0xFF4ADE80), center, Offset(center.x + r * 0.86f, center.y), r * 0.06f)
+        }
+        2 -> rotate(spin) {
+            for (i in 0 until 8) rotate(i * 45f) {
+                drawCircle(cyan.copy(alpha = (i + 1) / 8f), r * (0.04f + i * 0.01f), Offset(center.x, r * 0.1f))
+            }
+        }
+        3 -> for (i in 0 until 12) {
+            val color = if (i < progress * 12 / 100 || i == (spin / 30).toInt()) Color(0xFFFBBF24) else Color.White.copy(alpha = 0.2f)
+            drawArc(color, i * 30f - 90f, 20f, false, inset, box, style = Stroke(r * 0.12f))
+        }
+        4 -> for (i in 0 until 3) {
+            val wave = (spin / 360f + i / 3f) % 1f
+            drawCircle(Color(0xFFF472B6).copy(alpha = 1f - wave), r * wave, style = Stroke(r * 0.08f))
+        }
+        else -> rotate(spin) {
+            drawCircle(Brush.sweepGradient(listOf(Color.Transparent, violet, cyan)), r * 0.92f, style = Stroke(r * 0.12f))
+            drawCircle(Color.White, r * 0.09f, Offset(center.x + r * 0.92f, center.y))
         }
     }
 }
