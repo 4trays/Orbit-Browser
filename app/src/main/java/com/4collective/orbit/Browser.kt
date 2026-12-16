@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -15,6 +16,8 @@ import android.view.ViewGroup.LayoutParams
 import android.webkit.*
 import android.widget.Toast
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,22 +30,43 @@ class Tab(val web: WebView, val view: SwipeRefreshLayout) {
     var url by mutableStateOf("")
     var title by mutableStateOf("")
     var progress by mutableStateOf(100)
-    var home by mutableStateOf(true)
+    var canBack by mutableStateOf(false)
+    var group by mutableStateOf("")
+    var shot by mutableStateOf<ImageBitmap?>(null)
+
+    fun snap() {
+        if (web.width == 0 || web.height == 0) return
+        val bitmap = Bitmap.createBitmap(web.width / 3, web.height / 3, Bitmap.Config.RGB_565)
+        val canvas = Canvas(bitmap)
+        canvas.scale(1f / 3, 1f / 3)
+        canvas.translate(-web.scrollX.toFloat(), -web.scrollY.toFloat())
+        web.draw(canvas)
+        shot = bitmap.asImageBitmap()
+    }
 }
 
-fun toUrl(input: String): String {
+val engines = listOf(
+    Triple("Yandex", "https://yandex.com/", "https://yandex.com/search/?text="),
+    Triple("Google", "https://www.google.com/", "https://www.google.com/search?q="),
+    Triple("Brave", "https://search.brave.com/", "https://search.brave.com/search?q="),
+    Triple("DuckDuckGo", "https://duckduckgo.com/", "https://duckduckgo.com/?q=")
+)
+
+fun isAddress(text: String) = text.startsWith("http://") || text.startsWith("https://") || (!text.contains(' ') && text.contains('.'))
+
+fun toUrl(input: String, search: String): String {
     val text = input.trim()
     return when {
         text.startsWith("http://") || text.startsWith("https://") -> text
-        !text.contains(' ') && text.contains('.') -> "https://$text"
-        else -> "https://www.google.com/search?q=${Uri.encode(text)}"
+        isAddress(text) -> "https://$text"
+        else -> search + Uri.encode(text)
     }
 }
 
 fun pretty(url: String): String {
     val uri = Uri.parse(url)
     val host = uri.host?.removePrefix("www.") ?: return url
-    val query = if (uri.path == "/search") uri.getQueryParameter("q") else null
+    val query = if (uri.path.orEmpty().startsWith("/search") || host == "duckduckgo.com") uri.getQueryParameter("q") ?: uri.getQueryParameter("text") else null
     return if (query != null) "$host › $query" else host + uri.path.orEmpty().trimEnd('/').replace("/", " › ")
 }
 
@@ -52,7 +76,8 @@ class Browser(private val context: Context) {
     var index by mutableStateOf(0)
     var desktop by mutableStateOf(prefs.getBoolean("desktop", false))
     var offline by mutableStateOf(prefs.getBoolean("offline", false))
-    var homepage by mutableStateOf(prefs.getString("home", "").orEmpty())
+    var homepage by mutableStateOf(prefs.getString("home", "").orEmpty().ifBlank { engines[0].second })
+    val searches = mutableStateListOf<String>()
     val history = mutableStateListOf<Visit>()
     val tab get() = tabs[index]
 
@@ -64,7 +89,18 @@ class Browser(private val context: Context) {
                 history.add(Visit(item.getString("t"), item.getString("u")))
             }
         }
+        runCatching {
+            val array = JSONArray(prefs.getString("searches", "[]"))
+            for (i in 0 until array.length()) searches.add(array.getString(i))
+        }
         newTab()
+    }
+
+    private fun saveSearches() = prefs.edit().putString("searches", JSONArray(searches.toList()).toString()).apply()
+
+    fun forget(text: String) {
+        searches.remove(text)
+        saveSearches()
     }
 
     private fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
@@ -101,26 +137,30 @@ class Browser(private val context: Context) {
     }
 
     fun open(input: String) {
-        if (input.isBlank()) return
-        tab.home = false
-        tab.web.loadUrl(toUrl(input))
+        val text = input.trim()
+        if (text.isEmpty()) return
+        if (!isAddress(text)) {
+            searches.remove(text)
+            searches.add(0, text)
+            while (searches.size > 50) searches.removeAt(searches.lastIndex)
+            saveSearches()
+        }
+        val search = engines.firstOrNull { it.second == homepage }?.third ?: engines[0].third
+        tab.web.loadUrl(toUrl(text, search))
     }
 
-    fun goHome() {
-        if (homepage.isBlank()) tab.home = true else open(homepage)
-    }
+    fun goHome() = tab.web.loadUrl(toUrl(homepage, engines[0].third))
 
     fun back() {
-        if (tab.web.canGoBack()) tab.web.goBack() else tab.home = true
+        if (tab.web.canGoBack()) tab.web.goBack()
     }
 
     fun forward() {
-        if (tab.home && tab.url.isNotEmpty()) tab.home = false
-        else if (tab.web.canGoForward()) tab.web.goForward()
+        if (tab.web.canGoForward()) tab.web.goForward()
     }
 
     fun saveHome(value: String) {
-        homepage = value.trim()
+        homepage = value.trim().ifBlank { engines[0].second }
         prefs.edit().putString("home", homepage).apply()
         toast("Beranda disimpan")
     }
@@ -142,6 +182,8 @@ class Browser(private val context: Context) {
 
     fun clearData() {
         history.clear()
+        searches.clear()
+        saveSearches()
         saveHistory()
         CookieManager.getInstance().removeAllCookies(null)
         WebStorage.getInstance().deleteAllData()
@@ -173,7 +215,6 @@ class Browser(private val context: Context) {
             }.getOrNull()
             target.view.post {
                 if (data == null) return@post toast("Gambar gagal dibaca")
-                target.home = false
                 val html = """<form method="post" enctype="multipart/form-data" action="https://lens.google.com/v3/upload?ep=ccm&st=${System.currentTimeMillis()}"><input type="file" name="encoded_image"></form>
 <script>const b=atob("$data"),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);const d=new DataTransfer();d.items.add(new File([a],"image.jpg",{type:"image/jpeg"}));document.forms[0][0].files=d.files;document.forms[0].submit()</script>"""
                 target.web.loadDataWithBaseURL("https://lens.google.com/", html, "text/html", "utf-8", null)
@@ -224,7 +265,6 @@ class Browser(private val context: Context) {
             override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
                 if (!isUserGesture) return false
                 val child = newTab(false)
-                child.home = false
                 (resultMsg.obj as WebView.WebViewTransport).webView = child.web
                 resultMsg.sendToTarget()
                 return true
@@ -247,6 +287,7 @@ class Browser(private val context: Context) {
 
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
                 tab.url = url
+                tab.canBack = view.canGoBack()
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {

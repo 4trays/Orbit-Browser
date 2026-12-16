@@ -1,12 +1,12 @@
 package com.fourcollective.orbit
 
-import android.app.DownloadManager
 import android.content.Intent
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -35,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
-private enum class Panel { None, Search, Nav, Tabs, Settings, History }
+private enum class Panel { None, Search, Nav, Tabs, Settings, History, Downloads }
 
 @Composable
 fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
@@ -73,7 +72,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         }
     }
 
-    BackHandler(enabled = panel != Panel.None || !tab.home) {
+    BackHandler(enabled = panel != Panel.None || tab.canBack) {
         if (panel != Panel.None) close() else browser.back()
     }
 
@@ -85,17 +84,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
             )
         }
 
-        if (tab.home) {
-            Column(
-                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pointerInput(Unit) {}.padding(32.dp),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text("orbit", fontSize = 72.sp, fontWeight = FontWeight.Thin, color = MaterialTheme.colorScheme.primary)
-                Text("Ketuk orb untuk mencari, tahan untuk navigasi", color = MaterialTheme.colorScheme.onBackground)
-            }
-        }
-
-        if (panel != Panel.None) {
+        if (panel != Panel.None && panel != Panel.Tabs && panel != Panel.Downloads) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable { close() })
             Surface(
                 modifier = Modifier.align(if (panel == Panel.Search) Alignment.TopCenter else Alignment.BottomCenter),
@@ -123,9 +112,19 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                     keyboardActions = KeyboardActions(onGo = { go(query) })
                                 )
                             }
-                            if (!tab.home && tab.url.isNotEmpty()) Entry(tab.title, pretty(tab.url)) { query = tab.url }
+                            Suggestions(browser, query, { query = it }) { go(it) }
                         }
                         Panel.Nav -> {
+                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                                Action(Icons.Default.Settings, "Pengaturan") { panel = Panel.Settings }
+                                Action(Icons.Default.Download, "Unduhan") { panel = Panel.Downloads }
+                                Action(Icons.Default.Translate, "Terjemahkan") { browser.translate(); close() }
+                                FilledTonalIconButton({ tab.snap(); panel = Panel.Tabs }, Modifier.size(52.dp)) {
+                                    Box(Modifier.size(26.dp).border(2.dp, LocalContentColor.current, RoundedCornerShape(7.dp)), Alignment.Center) {
+                                        Text("${browser.tabs.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Action(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") { browser.back(); close() }
                                 Action(Icons.AutoMirrored.Filled.ArrowForward, "Maju") { browser.forward(); close() }
@@ -133,40 +132,14 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                 Action(Icons.Default.Home, "Beranda") { browser.goHome(); close() }
                                 Action(Icons.Default.Share, "Bagikan") { share(); close() }
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Button({ panel = Panel.Tabs }) { Text("Halaman (${browser.tabs.size})") }
-                                Action(Icons.Default.Add, "Halaman baru") { browser.newTab(); close() }
-                                Action(Icons.Default.Settings, "Pengaturan") { panel = Panel.Settings }
-                            }
-                        }
-                        Panel.Tabs -> {
-                            LazyColumn(Modifier.weight(1f, false)) {
-                                items(browser.tabs.toList()) { item ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.weight(1f)) {
-                                            val name = if (item.home) "Beranda" else item.title
-                                            Entry(if (item == tab) "● $name" else name, if (item.home) "" else pretty(item.url)) {
-                                                browser.index = browser.tabs.indexOf(item)
-                                                close()
-                                            }
-                                        }
-                                        IconButton({ browser.close(item) }) { Icon(Icons.Default.Close, "Tutup") }
-                                    }
-                                }
-                            }
-                            Button({ browser.newTab(); close() }) { Text("Halaman baru") }
                         }
                         Panel.Settings -> {
-                            var home by remember { mutableStateOf(browser.homepage) }
                             LazyColumn {
                                 item {
                                     Toggle("Mode desktop", browser.desktop) { browser.toggle(it, browser.offline) }
                                     Toggle("Utamakan cache", browser.offline) { browser.toggle(browser.desktop, it) }
-                                    OutlinedTextField(home, { home = it }, Modifier.fillMaxWidth(), label = { Text("URL beranda (kosong = bawaan)") }, singleLine = true)
-                                    TextButton({ browser.saveHome(home) }) { Text("Simpan beranda") }
+                                    HomePicker(browser)
                                     Entry("Riwayat", "") { panel = Panel.History }
-                                    Entry("Unduhan", "") { context.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)); close() }
-                                    Entry("Terjemahkan halaman", "") { browser.translate(); close() }
                                     Entry("Hapus data penjelajahan", "Riwayat, cookie, cache, penyimpanan situs") { browser.clearData(); close() }
                                 }
                             }
@@ -177,11 +150,14 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                 items(browser.history.toList()) { Entry(it.title, pretty(it.url)) { go(it.url) } }
                             }
                         }
-                        Panel.None -> {}
+                        else -> {}
                     }
                 }
             }
         }
+
+        if (panel == Panel.Tabs) TabsPage(browser) { close() }
+        if (panel == Panel.Downloads) DownloadsPage { close() }
 
         if (panel == Panel.None) {
             Orb(browser, tab.progress, onTap = { panel = Panel.Search }, onHold = { panel = Panel.Nav })
