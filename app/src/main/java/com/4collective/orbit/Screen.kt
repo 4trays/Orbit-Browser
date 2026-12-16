@@ -86,6 +86,8 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         if (panel != Panel.None) close() else browser.back()
     }
 
+    BackHandler(enabled = browser.fullscreen != null) { browser.exitFullscreen() }
+
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         key(tab) {
             AndroidView(

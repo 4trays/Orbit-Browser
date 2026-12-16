@@ -1,6 +1,13 @@
 package com.fourcollective.orbit
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.view.View
+import android.view.ViewGroup
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -97,6 +104,25 @@ class Browser(private val context: Context) {
     var loader by mutableStateOf(prefs.getInt("loader", 0))
     var media by mutableStateOf<Media?>(null)
     var video by mutableStateOf<String?>(null)
+    var fullscreen by mutableStateOf<View?>(null)
+    private var exit: WebChromeClient.CustomViewCallback? = null
+
+    private fun immersive(on: Boolean) {
+        val activity = context as Activity
+        val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (on) bars.hide(WindowInsetsCompat.Type.systemBars()) else bars.show(WindowInsetsCompat.Type.systemBars())
+        activity.requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+
+    fun exitFullscreen() {
+        val view = fullscreen ?: return
+        fullscreen = null
+        (view.parent as? ViewGroup)?.removeView(view)
+        immersive(false)
+        exit?.onCustomViewHidden()
+        exit = null
+    }
     var orbVersion by mutableStateOf(0)
     @Volatile private var hosts = emptySet<String>()
     private var devtools: String? = null
@@ -392,6 +418,17 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
                 tab.progress = newProgress
                 if (newProgress == 100) tab.view.isRefreshing = false
             }
+
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                if (fullscreen != null) return callback.onCustomViewHidden()
+                fullscreen = view
+                exit = callback
+                view.setBackgroundColor(android.graphics.Color.BLACK)
+                ((this@Browser.context as Activity).window.decorView as ViewGroup).addView(view, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+                immersive(true)
+            }
+
+            override fun onHideCustomView() = exitFullscreen()
 
             override fun onReceivedTitle(view: WebView, title: String) {
                 tab.title = title
