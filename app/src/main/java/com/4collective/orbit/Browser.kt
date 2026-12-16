@@ -6,6 +6,9 @@ import android.content.pm.ActivityInfo
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.WindowCompat
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import android.content.ClipData
@@ -43,6 +46,8 @@ class Tab(val web: WebView, val view: SwipeRefreshLayout) {
     var group by mutableStateOf("")
     val videos = mutableListOf<String>()
     var opener: String? = null
+    var parent: Tab? = null
+    var guard: ScriptHandler? = null
     var shot by mutableStateOf<ImageBitmap?>(null)
 
     fun snap() {
@@ -85,6 +90,10 @@ data class Media(val url: String, val video: Boolean, val frame: String)
 
 private val adHosts = listOf("doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com", "google-analytics.com", "googletagservices.com", "adnxs.com", "adsrvr.org", "criteo.com", "criteo.net", "taboola.com", "outbrain.com", "popads.net", "popcash.net", "propellerads.com", "onclickads.net", "adsterra.com", "exoclick.com", "mgid.com", "pubmatic.com", "rubiconproject.com", "openx.net", "amazon-adsystem.com", "an.yandex.ru", "scorecardresearch.com", "adform.net", "smartadserver.com", "unityads.unity3d.com", "applovin.com", "hilltopads.net")
 
+private const val GUARD = """(()=>{if(window!==top){const open=window.open;window.open=function(u,...a){try{const t=new URL(u||'about:blank',location.href);if(t.host===location.host||/account|auth|login|oauth|pay/i.test(t.href))return open.call(window,u,...a)}catch(_){}return{closed:false,focus(){},blur(){},close(){},location:{}}}}
+const clean=ev=>{const p=ev.touches?ev.touches[0]:ev;if(!p)return;for(let i=0;i<5;i++){const e=document.elementFromPoint(p.clientX,p.clientY);if(!e||e===document.body||e===document.documentElement||/^(VIDEO|IFRAME|CANVAS|INPUT|BUTTON)$/.test(e.tagName))return;const c=getComputedStyle(e),r=e.getBoundingClientRect(),ad=(+c.zIndex>=1000||e.tagName==='A'&&e.host!==location.host)&&r.width*r.height>innerWidth*innerHeight/4&&!e.textContent.trim()&&!e.querySelector('video,button,input,iframe,svg,canvas')&&/transparent|, 0\)$/.test(c.backgroundColor);if(!ad)return;e.style.setProperty('display','none','important')}};
+for(const n of['touchstart','pointerdown','mousedown','click'])addEventListener(n,clean,true)})()"""
+
 private val gambling = Regex("slot\\d|slotgacor|gacor|togel|judionline|sbobet|maxwin|casino|bet\\d{2,}")
 
 private const val HIDE_ADS = """(()=>{if(window.__ob)return;window.__ob=1;const s=document.createElement('style');s.textContent='ins.adsbygoogle,[id^="google_ads"],[id^="div-gpt-ad"],iframe[src*="doubleclick"],.ad-banner,.adsbox,.advertisement{display:none!important}';document.documentElement.appendChild(s);
@@ -105,13 +114,36 @@ class Browser(private val context: Context) {
     var media by mutableStateOf<Media?>(null)
     var video by mutableStateOf<String?>(null)
     var fullscreen by mutableStateOf<View?>(null)
+    val banned = mutableStateListOf<String>().apply { addAll(prefs.getStringSet("banned", emptySet()).orEmpty()) }
+
+    fun isBanned(host: String?) = host != null && banned.any { host == it || host.endsWith(".$it") }
+
+    fun ban(input: String) {
+        val text = input.trim().lowercase()
+        val host = Uri.parse(if ("://" in text) text else "https://$text").host?.removePrefix("www.")
+        if (host == null || '.' !in host) return toast("Alamat tidak valid")
+        if (host !in banned) banned.add(host)
+        prefs.edit().putStringSet("banned", banned.toSet()).apply()
+        toast("$host diblokir")
+    }
+
+    fun unban(host: String) {
+        banned.remove(host)
+        prefs.edit().putStringSet("banned", banned.toSet()).apply()
+    }
+
+    private fun guard(target: Tab) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        target.guard?.remove()
+        target.guard = if (adblock) WebViewCompat.addDocumentStartJavaScript(target.web, GUARD, setOf("*")) else null
+    }
     private var exit: WebChromeClient.CustomViewCallback? = null
 
     private fun immersive(on: Boolean) {
         val activity = context as Activity
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (on) bars.hide(WindowInsetsCompat.Type.systemBars()) else bars.show(WindowInsetsCompat.Type.systemBars())
+        bars.hide(WindowInsetsCompat.Type.systemBars())
         activity.requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 
@@ -211,6 +243,7 @@ class Browser(private val context: Context) {
     fun toggleAds() {
         adblock = !adblock
         prefs.edit().putBoolean("adblock", adblock).apply()
+        tabs.forEach { guard(it) }
         tab.web.reload()
         toast(if (adblock) "Pemblokir iklan aktif" else "Pemblokir iklan mati")
     }
@@ -316,6 +349,7 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
             while (searches.size > 50) searches.removeAt(searches.lastIndex)
             saveSearches()
         }
+        if (isAddress(text) && isBanned(Uri.parse(toUrl(text, "")).host)) return toast("Situs ini diblokir")
         val search = engines.firstOrNull { it.second == homepage }?.third ?: engines[0].third
         tab.web.loadUrl(toUrl(text, search))
     }
@@ -323,7 +357,13 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
     fun goHome() = tab.web.loadUrl(toUrl(homepage, engines[0].third))
 
     fun back() {
-        if (tab.web.canGoBack()) tab.web.goBack()
+        val child = tab
+        val parent = child.parent
+        if (child.web.canGoBack()) child.web.goBack()
+        else if (parent != null && parent in tabs) {
+            index = tabs.indexOf(parent)
+            close(child)
+        }
     }
 
     fun forward() {
@@ -412,6 +452,7 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
         apply(this)
         longPress(this)
+        guard(tab)
         setDownloadListener { url, agent, disposition, mime, _ -> download(url, agent, disposition, mime) }
         webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -435,11 +476,12 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
             }
 
             override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
-                if (!isUserGesture) return false
+                if (!isUserGesture || (adblock && fullscreen != null)) return false
                 val link = view.hitTestResult.type.let { it == WebView.HitTestResult.SRC_ANCHOR_TYPE || it == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE }
                 val source = if (link) "" else Uri.parse(tab.url).host.orEmpty()
                 val child = newTab(false)
                 child.opener = source
+                child.parent = tab
                 (resultMsg.obj as WebView.WebViewTransport).webView = child.web
                 resultMsg.sendToTarget()
                 return true
@@ -454,7 +496,12 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
                 val opener = tab.opener
                 if (host != null) {
                     tab.opener = null
-                    if (adblock && opener != null && (blocked(host) || (opener.isNotEmpty() && host != opener))) view.post { close(tab) }
+                    if (isBanned(host) || (adblock && opener != null && (blocked(host) || (opener.isNotEmpty() && host != opener)))) view.post {
+                        if (isBanned(host) && view.canGoBack()) view.goBack() else if (tab.parent != null) {
+                            tab.parent?.let { if (it in tabs) index = tabs.indexOf(it) }
+                            close(tab)
+                        }
+                    }
                 }
                 tab.url = url
             }
@@ -475,7 +522,7 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val host = request.url.host ?: return null
-                val ad = adblock && !request.isForMainFrame && blocked(host)
+                val ad = isBanned(host) || (adblock && !request.isForMainFrame && blocked(host))
                 val path = request.url.path.orEmpty().lowercase()
                 if (!ad && listOf(".m3u8", ".mp4", ".webm").any { path.endsWith(it) }) {
                     val link = request.url.toString()
@@ -487,7 +534,18 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val scheme = request.url.scheme
-                if (scheme == "http" || scheme == "https") return adblock && blocked(request.url.host.orEmpty())
+                if (scheme == "http" || scheme == "https") {
+                    val host = request.url.host.orEmpty()
+                    val stop = isBanned(host) || (adblock && blocked(host))
+                    if (stop && request.isForMainFrame) {
+                        toast("Diblokir: $host")
+                        if (view.url.isNullOrEmpty() && tab.parent != null) view.post {
+                            tab.parent?.let { if (it in tabs) index = tabs.indexOf(it) }
+                            close(tab)
+                        }
+                    }
+                    return stop
+                }
                 if (scheme == "intent") {
                     val fallback = runCatching { Intent.parseUri(request.url.toString(), Intent.URI_INTENT_SCHEME).getStringExtra("browser_fallback_url") }.getOrNull()
                     if (fallback?.startsWith("http") == true) view.loadUrl(fallback)

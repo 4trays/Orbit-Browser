@@ -82,7 +82,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         }
     }
 
-    BackHandler(enabled = panel != Panel.None || tab.canBack) {
+    BackHandler(enabled = panel != Panel.None || tab.canBack || tab.parent != null) {
         if (panel != Panel.None) close() else browser.back()
     }
 
@@ -170,6 +170,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                     Toggle("Utamakan cache", browser.offline) { browser.toggle(browser.desktop, it) }
                                     HomePicker(browser)
                                     OrbSettings(browser)
+                                    BanList(browser)
                                     Entry("Riwayat", "") { panel = Panel.History }
                                     Entry("Hapus data penjelajahan", "Riwayat, cookie, cache, penyimpanan situs") { browser.clearData(); close() }
                                 }
