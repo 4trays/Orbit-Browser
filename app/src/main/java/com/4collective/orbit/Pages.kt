@@ -1,5 +1,8 @@
 package com.fourcollective.orbit
 
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import android.net.Uri
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -81,7 +84,8 @@ fun HomePicker(browser: Browser) {
         if (!custom) browser.saveHome(engines[it].second)
     }
     if (custom) {
-        OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("URL beranda") }, singleLine = true)
+        OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("URL beranda") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { browser.saveHome(url) }))
         TextButton({ browser.saveHome(url) }) { Text("Simpan beranda") }
     }
 }

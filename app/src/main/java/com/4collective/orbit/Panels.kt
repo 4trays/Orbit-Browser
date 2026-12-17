@@ -1,11 +1,15 @@
 package com.fourcollective.orbit
 
 import android.net.TrafficStats
+import android.os.Environment
+import android.os.StatFs
 import android.net.Uri
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -45,17 +50,52 @@ fun NetworkCards() {
         }
     }
     fun speed(bytes: Long) = Formatter.formatShortFileSize(context, bytes) + "/s"
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-        Row(Modifier.padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Icon(Icons.Default.Speed, null, tint = MaterialTheme.colorScheme.primary)
-            listOf("↓ Download" to down, "↑ Upload" to up).forEach { (label, bytes) ->
-                Column {
-                    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(speed(bytes), style = MaterialTheme.typography.titleMedium)
+    val storage = remember { StatFs(Environment.getDataDirectory().path) }
+    val total = storage.totalBytes
+    val free = storage.availableBytes
+    fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Column(Modifier.padding(16.dp), Arrangement.spacedBy(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Stat(Icons.Default.ArrowDownward, Color(0xFF86EFAC), "Download", speed(down), Modifier.weight(1f))
+                Stat(Icons.Default.ArrowUpward, Color(0xFF93C5FD), "Upload", speed(up), Modifier.weight(1f))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                    Text("Penyimpanan ${size(total)}", style = MaterialTheme.typography.labelMedium)
+                    Text("Sisa ${size(free)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
+                LinearProgressIndicator({ 1f - free.toFloat() / total }, Modifier.fillMaxWidth().height(8.dp))
             }
         }
     }
+}
+
+@Composable
+private fun Stat(icon: ImageVector, tint: Color, label: String, value: String, modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp).background(tint, CircleShape), Alignment.Center) { Icon(icon, null, tint = Color(0xFF10131A)) }
+        Column(Modifier.padding(start = 10.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+fun UrlCard(url: String, onCopy: (String) -> Unit, onGo: (String) -> Unit) {
+    var text by remember(url) { mutableStateOf(url) }
+    TextField(
+        text, { text = it }, Modifier.fillMaxWidth(),
+        placeholder = { Text("Cari atau ketik alamat") },
+        leadingIcon = { Icon(Icons.Default.Public, null) },
+        trailingIcon = { IconButton({ onCopy(text) }) { Icon(Icons.Default.ContentCopy, "Salin URL") } },
+        singleLine = true,
+        shape = RoundedCornerShape(28.dp),
+        colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+        keyboardActions = KeyboardActions(onGo = { onGo(text) })
+    )
 }
 
 @Composable
@@ -148,6 +188,8 @@ fun BannedList(browser: Browser, onBack: () -> Unit) {
     var input by remember { mutableStateOf("") }
     Header("Situs diblokir (${browser.banned.size})", onBack)
     OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(), placeholder = { Text("contoh.com") }, singleLine = true, shape = CircleShape,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { browser.ban(input); input = "" }),
         trailingIcon = { IconButton({ browser.ban(input); input = "" }) { Icon(Icons.Default.Add, "Blokir") } })
     if (browser.tab.url.startsWith("http")) TextButton({ browser.ban(browser.tab.url) }) { Text("Blokir ${Uri.parse(browser.tab.url).host}") }
     if (browser.banned.isEmpty()) Text("Belum ada situs yang diblokir", Modifier.padding(12.dp))

@@ -131,6 +131,14 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         if (panel != Panel.None) backPanel() else browser.back()
     }
 
+    val root = LocalView.current
+    LaunchedEffect(panel) {
+        if (panel != Panel.None) {
+            tab.web.clearFocus()
+            root.requestFocus()
+        }
+    }
+
     var searching by remember { mutableStateOf(false) }
     LaunchedEffect(panel) {
         if (panel == Panel.Search) searching = true
@@ -204,6 +212,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                             Suggestions(browser, query, { query = it }) { go(it) }
                         }
                         Panel.Nav -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            UrlCard(tab.url, { browser.copy(it) }) { go(it) }
                             NetworkCards()
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                                 Action(Icons.Default.Settings, "Setelan") { panel = Panel.Settings }
