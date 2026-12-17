@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.URL
 
-private const val REPO = ""
+private const val REPO = "4trays/Orbit-Browser"
 
 @Composable
 fun AboutCard() {
