@@ -36,7 +36,7 @@ import java.io.File
 import java.net.URL
 import kotlin.concurrent.thread
 
-data class Visit(val title: String, val url: String)
+data class Visit(val title: String, val url: String, val time: Long = System.currentTimeMillis())
 
 class Tab(val web: WebView, val view: SwipeRefreshLayout) {
     var url by mutableStateOf("")
@@ -109,7 +109,7 @@ class Browser(private val context: Context) {
     var offline by mutableStateOf(prefs.getBoolean("offline", false))
     var homepage by mutableStateOf(prefs.getString("home", "").orEmpty().ifBlank { engines[0].second })
     var adblock by mutableStateOf(prefs.getBoolean("adblock", true))
-    var shape by mutableStateOf(prefs.getInt("shape", 0))
+    var shape by mutableStateOf(prefs.getInt("shape", 6))
     var loader by mutableStateOf(prefs.getInt("loader", 0))
     var media by mutableStateOf<Media?>(null)
     var video by mutableStateOf<String?>(null)
@@ -167,7 +167,7 @@ class Browser(private val context: Context) {
             val array = JSONArray(prefs.getString("history", "[]"))
             for (i in 0 until array.length()) {
                 val item = array.getJSONObject(i)
-                history.add(Visit(item.getString("t"), item.getString("u")))
+                history.add(Visit(item.getString("t"), item.getString("u"), item.optLong("w")))
             }
         }
         runCatching {
@@ -309,9 +309,14 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
 
     private fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 
+    fun removeVisit(visit: Visit) {
+        history.remove(visit)
+        saveHistory()
+    }
+
     private fun saveHistory() {
         val array = JSONArray()
-        history.forEach { array.put(JSONObject().put("t", it.title).put("u", it.url)) }
+        history.forEach { array.put(JSONObject().put("t", it.title).put("u", it.url).put("w", it.time)) }
         prefs.edit().putString("history", array.toString()).apply()
     }
 

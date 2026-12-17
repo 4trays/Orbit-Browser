@@ -107,7 +107,7 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit) 
     }
 }
 
-val orbShapes = listOf("Planet", "Atom", "Heksagon", "Kristal", "Bintang", "Gambar galeri")
+val orbShapes = listOf("Planet", "Atom", "Heksagon", "Kristal", "Bintang", "Gambar galeri", "Bumi roket")
 val orbLoaders = listOf("Komet", "Radar", "Titik", "Segmen", "Denyut")
 
 private val cyan = Color(0xFF22D3EE)
@@ -193,23 +193,24 @@ private fun DrawScope.orbLoading(style: Int, spin: Float, progress: Int) {
 @Composable
 fun OrbFace(browser: Browser, shape: Int, modifier: Modifier) {
     val file = File(LocalContext.current.filesDir, "orb")
-    if (shape == 5 && file.exists()) key(browser.orbVersion) {
+    if (shape == 6 || (shape == 5 && file.exists())) key(shape, browser.orbVersion) {
         AndroidView(
             factory = { context ->
                 ImageView(context).apply {
-                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    scaleType = if (shape == 6) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
                     runCatching {
                         if (Build.VERSION.SDK_INT >= 28) {
-                            val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) { decoder, info, _ ->
+                            val drawable = ImageDecoder.decodeDrawable(if (shape == 6) ImageDecoder.createSource(context.resources, R.raw.orb) else ImageDecoder.createSource(file)) { decoder, info, _ ->
                                 decoder.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / 300))
                             }
                             setImageDrawable(drawable)
                             (drawable as? AnimatedImageDrawable)?.start()
-                        } else setImageBitmap(BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 4 }))
+                        } else if (shape == 6) setImageResource(R.raw.orb)
+                        else setImageBitmap(BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 4 }))
                     }
                 }
             },
-            modifier = modifier.clip(CircleShape)
+            modifier = if (shape == 6) modifier else modifier.clip(CircleShape)
         )
     } else Canvas(modifier) { orbBody(shape) }
 }
@@ -220,7 +221,7 @@ fun OrbPreview(browser: Browser, shape: Int, loader: Int?) {
         0f, 360f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "spin"
     )
     Box(Modifier.size(40.dp)) {
-        OrbFace(browser, shape, Modifier.fillMaxSize().graphicsLayer { if (loader == null && shape != 5) rotationZ = spin })
+        OrbFace(browser, shape, Modifier.fillMaxSize().graphicsLayer { if (loader == null && shape < 5) rotationZ = spin })
         if (loader != null) Canvas(Modifier.fillMaxSize()) { orbLoading(loader, spin, (spin / 3.6f).toInt()) }
     }
 }

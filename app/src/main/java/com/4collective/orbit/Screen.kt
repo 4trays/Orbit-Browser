@@ -2,15 +2,32 @@ package com.fourcollective.orbit
 
 import android.content.Intent
 import android.view.ViewGroup
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -32,14 +49,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
-private enum class Panel { None, Search, Nav, Tabs, Settings, History, Downloads }
+private enum class Panel { None, Search, Nav, Tabs, Settings, History, Downloads, Banned }
 
 @Composable
 fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
@@ -83,7 +99,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
     }
 
     BackHandler(enabled = panel != Panel.None || tab.canBack || tab.parent != null) {
-        if (panel != Panel.None) close() else browser.back()
+        if (panel == Panel.History || panel == Panel.Banned) panel = Panel.Settings else if (panel != Panel.None) close() else browser.back()
     }
 
     BackHandler(enabled = browser.fullscreen != null) { browser.exitFullscreen() }
@@ -96,25 +112,31 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
             )
         }
 
-        if (panel != Panel.None && panel != Panel.Tabs && panel != Panel.Downloads) {
+        val last = remember { arrayOf(Panel.Nav) }
+        if (panel != Panel.None && panel != Panel.Tabs && panel != Panel.Downloads) last[0] = panel
+        val shown = last[0]
+        val open = panel == shown
+
+        AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable { close() })
-            Column(Modifier.align(if (panel == Panel.Search) Alignment.TopCenter else Alignment.BottomCenter)) {
-            val found = browser.video
-            if (panel == Panel.Nav) {
-                Row(Modifier.padding(start = 16.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
-                    if (found != null) Action(Icons.Default.Download, "Download video") { browser.saveVideo(found); close() }
-                    if (browser.desktop) Action(Icons.Default.Code, "Inspect element") { browser.inspect(); close() }
+        }
+        val top = shown == Panel.Search
+        AnimatedVisibility(
+            open,
+            Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter),
+            enter = slideInVertically(spring(dampingRatio = 0.8f, stiffness = 380f)) { if (top) -it else it } + fadeIn(),
+            exit = slideOutVertically { if (top) -it else it } + fadeOut()
+        ) {
+            Column {
+                val found = browser.video
+                if (shown == Panel.Nav) {
+                    Row(Modifier.padding(start = 16.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
+                        if (found != null) Action(Icons.Default.Download, "Download video", false) { browser.saveVideo(found); close() }
+                        if (browser.desktop) Action(Icons.Default.Code, "Inspect element", false) { browser.inspect(); close() }
+                    }
                 }
-            }
-            Surface(
-                shape = RoundedCornerShape(32.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().systemBarsPadding().imePadding().heightIn(max = 520.dp).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    when (panel) {
+                Sheet(shown, onClose = { close() }) {
+                    when (shown) {
                         Panel.Search -> {
                             val requester = remember { FocusRequester() }
                             val keyboard = LocalSoftwareKeyboardController.current
@@ -127,7 +149,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                 keyboard?.show()
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Action(Icons.Default.Add, "Cari dengan gambar") { picker.launch("image/*"); close() }
+                                Action(Icons.Default.Add, "Cari dengan gambar", false) { picker.launch("image/*"); close() }
                                 Spacer(Modifier.width(8.dp))
                                 TextField(
                                     value = query,
@@ -143,19 +165,16 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                             }
                             Suggestions(browser, query, { query = it }) { go(it) }
                         }
-                        Panel.Nav -> {
-                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                                Action(Icons.Default.Settings, "Pengaturan") { panel = Panel.Settings }
+                        Panel.Nav -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            NetworkCards()
+                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                                Action(Icons.Default.Settings, "Setelan") { panel = Panel.Settings }
                                 Action(Icons.Default.Download, "Unduhan") { panel = Panel.Downloads }
-                                Action(Icons.Default.Translate, "Terjemahkan") { browser.translate(); close() }
-                                Action(if (browser.adblock) Icons.Default.Shield else Icons.Default.GppBad, "Pemblokir iklan") { browser.toggleAds(); close() }
-                                FilledTonalIconButton({ tab.snap(); panel = Panel.Tabs }, Modifier.size(52.dp)) {
-                                    Box(Modifier.size(26.dp).border(2.dp, LocalContentColor.current, RoundedCornerShape(7.dp)), Alignment.Center) {
-                                        Text("${browser.tabs.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
+                                Action(Icons.Default.Translate, "Terjemah") { browser.translate(); close() }
+                                Action(if (browser.adblock) Icons.Default.Shield else Icons.Default.GppBad, "Iklan") { browser.toggleAds(); close() }
+                                Action(Icons.Default.FilterNone, "Tab (${browser.tabs.size})") { tab.snap(); panel = Panel.Tabs }
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                                 Action(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") { browser.back(); close() }
                                 Action(Icons.AutoMirrored.Filled.ArrowForward, "Maju") { browser.forward(); close() }
                                 Action(Icons.Default.Refresh, "Muat ulang") { tab.web.reload(); close() }
@@ -163,34 +182,21 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                 Action(Icons.Default.Share, "Bagikan") { share(); close() }
                             }
                         }
-                        Panel.Settings -> {
-                            LazyColumn {
-                                item {
-                                    Toggle("Mode desktop", browser.desktop) { browser.toggle(it, browser.offline) }
-                                    Toggle("Utamakan cache", browser.offline) { browser.toggle(browser.desktop, it) }
-                                    HomePicker(browser)
-                                    OrbSettings(browser)
-                                    BanList(browser)
-                                    Entry("Riwayat", "") { panel = Panel.History }
-                                    Entry("Hapus data penjelajahan", "Riwayat, cookie, cache, penyimpanan situs") { browser.clearData(); close() }
-                                }
-                            }
-                        }
-                        Panel.History -> {
-                            if (browser.history.isEmpty()) Text("Riwayat kosong")
-                            LazyColumn {
-                                items(browser.history.toList()) { Entry(it.title, pretty(it.url)) { go(it.url) } }
-                            }
-                        }
+                        Panel.Settings -> SettingsList(browser, { panel = Panel.History }, { panel = Panel.Banned }) { browser.clearData(); close() }
+                        Panel.History -> HistoryList(browser, { panel = Panel.Settings }) { go(it) }
+                        Panel.Banned -> BannedList(browser) { panel = Panel.Settings }
                         else -> {}
                     }
                 }
             }
-            }
         }
 
-        if (panel == Panel.Tabs) TabsPage(browser) { close() }
-        if (panel == Panel.Downloads) DownloadsPage { close() }
+        AnimatedVisibility(panel == Panel.Tabs, enter = fadeIn() + scaleIn(initialScale = 0.92f), exit = fadeOut() + scaleOut(targetScale = 0.92f)) {
+            TabsPage(browser) { close() }
+        }
+        AnimatedVisibility(panel == Panel.Downloads, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
+            DownloadsPage { close() }
+        }
 
         browser.media?.let { item ->
             val kind = if (item.video) "video" else "gambar"
@@ -212,16 +218,54 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
             )
         }
 
-        if (panel == Panel.None) {
+        AnimatedVisibility(panel == Panel.None, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
             Orb(browser, tab.progress, onTap = { panel = Panel.Search }, onHold = { browser.findVideo(); panel = Panel.Nav })
         }
     }
 }
 
 @Composable
-private fun Action(icon: ImageVector, label: String, onClick: () -> Unit) {
-    FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(52.dp)) {
-        Icon(icon, contentDescription = label)
+private fun Sheet(panel: Panel, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val density = LocalDensity.current
+    val max = LocalConfiguration.current.screenHeightDp.dp * 0.9f
+    var height by remember(panel) { mutableStateOf<Dp?>(null) }
+    var measured by remember { mutableStateOf(0.dp) }
+    Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(
+            Modifier.fillMaxWidth().systemBarsPadding().imePadding()
+                .then(height?.let { Modifier.height(it) } ?: Modifier.heightIn(max = 560.dp).animateContentSize())
+                .onSizeChanged { measured = with(density) { it.height.toDp() } }
+                .padding(horizontal = 16.dp).padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (panel != Panel.Search) {
+                Box(
+                    Modifier.fillMaxWidth().height(28.dp).pointerInput(panel) {
+                        detectVerticalDragGestures(
+                            onDragStart = { height = measured },
+                            onDragEnd = { if ((height ?: max) < 130.dp) onClose() }
+                        ) { change, amount ->
+                            change.consume()
+                            height = ((height ?: measured) - with(density) { amount.toDp() }).coerceIn(100.dp, max)
+                        }
+                    },
+                    Alignment.Center
+                ) {
+                    Box(Modifier.size(36.dp, 4.dp).background(MaterialTheme.colorScheme.outline, CircleShape))
+                }
+            } else Spacer(Modifier.height(4.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Action(icon: ImageVector, label: String, named: Boolean = true, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(52.dp)) {
+            Icon(icon, contentDescription = label)
+        }
+        if (named) Text(label, Modifier.width(64.dp), fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center)
     }
 }
 
@@ -229,14 +273,5 @@ private fun Action(icon: ImageVector, label: String, onClick: () -> Unit) {
 private fun Entry(title: String, subtitle: String, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp)) {
         Text(title.ifBlank { subtitle }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text(label)
-        Switch(value, onChange)
     }
 }

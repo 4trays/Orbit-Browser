@@ -86,25 +86,6 @@ fun HomePicker(browser: Browser) {
 }
 
 @Composable
-fun BanList(browser: Browser) {
-    var open by remember { mutableStateOf(false) }
-    var input by remember { mutableStateOf("") }
-    TextButton({ open = !open }) { Text("Situs diblokir (${browser.banned.size})") }
-    if (!open) return
-    OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(), label = { Text("contoh.com") }, singleLine = true)
-    Row {
-        TextButton({ browser.ban(input); input = "" }) { Text("Blokir") }
-        TextButton({ browser.ban(browser.tab.url) }) { Text("Blokir situs ini") }
-    }
-    browser.banned.toList().forEach { host ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(host, Modifier.weight(1f))
-            IconButton({ browser.unban(host) }) { Icon(Icons.Default.Close, "Buka blokir") }
-        }
-    }
-}
-
-@Composable
 fun OrbSettings(browser: Browser) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
         if (it != null) browser.setOrbImage(it)
@@ -119,7 +100,7 @@ fun OrbSettings(browser: Browser) {
 private fun Choice(label: String, options: List<String>, selected: Int, preview: (@Composable (Int) -> Unit)? = null, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(Modifier.padding(vertical = 4.dp)) {
-        OutlinedCard({ open = true }, Modifier.fillMaxWidth()) {
+        Surface({ open = true }, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(6.dp)) {
             Row(Modifier.height(64.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (preview != null) {
                     preview(selected)
