@@ -5,6 +5,7 @@ import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -97,7 +98,7 @@ fun OrbSettings(browser: Browser) {
 }
 
 @Composable
-private fun Choice(label: String, options: List<String>, selected: Int, preview: (@Composable (Int) -> Unit)? = null, onPick: (Int) -> Unit) {
+fun Choice(label: String, options: List<String>, selected: Int, preview: (@Composable (Int) -> Unit)? = null, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(Modifier.padding(vertical = 4.dp)) {
         Surface({ open = true }, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(6.dp)) {
@@ -141,109 +142,6 @@ fun Page(title: String, onBack: () -> Unit, action: @Composable () -> Unit = {},
 }
 
 @Composable
-fun TabsPage(browser: Browser, onBack: () -> Unit) {
-    val groups = browser.tabs.map { it.group }.filter { it.isNotEmpty() }.distinct()
-    val bounds = remember { mutableMapOf<Tab, Rect>() }
-    var dragged by remember { mutableStateOf<Tab?>(null) }
-    var shift by remember { mutableStateOf(Offset.Zero) }
-    var finger by remember { mutableStateOf(Offset.Zero) }
-
-    fun drop() {
-        val item = dragged
-        val target = browser.tabs.firstOrNull { it != item && bounds[it]?.contains(finger) == true }
-        if (item != null && target != null) {
-            if (target.group.isEmpty()) target.group = generateSequence(1) { it + 1 }.map { "Grup $it" }.first { it !in groups }
-            item.group = target.group
-        }
-        dragged = null
-        shift = Offset.Zero
-    }
-
-    Page("${browser.tabs.size} tab", onBack, {
-        Button({ browser.newTab(); onBack() }) {
-            Icon(Icons.Default.AddToPhotos, null)
-            Text("  Tab baru")
-        }
-    }) {
-        LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            (groups + "").forEach { group ->
-                val members = browser.tabs.filter { it.group == group }
-                if (groups.isNotEmpty() && members.isNotEmpty()) item(span = { GridItemSpan(2) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(group.ifEmpty { "Tanpa grup" }, Modifier.weight(1f), color = MaterialTheme.colorScheme.primary)
-                        if (group.isNotEmpty()) TextButton({ members.forEach { browser.close(it) } }) { Text("Tutup grup") }
-                    }
-                }
-                items(members) { item ->
-                    DisposableEffect(item) { onDispose { bounds.remove(item) } }
-                    Box(
-                        Modifier
-                            .zIndex(if (dragged == item) 1f else 0f)
-                            .onGloballyPositioned { bounds[item] = it.boundsInRoot() }
-                            .graphicsLayer {
-                                if (dragged == item) {
-                                    translationX = shift.x
-                                    translationY = shift.y
-                                    alpha = 0.85f
-                                }
-                            }
-                            .pointerInput(item) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = {
-                                        dragged = item
-                                        finger = (bounds[item]?.topLeft ?: Offset.Zero) + it
-                                    },
-                                    onDrag = { change, amount ->
-                                        change.consume()
-                                        shift += amount
-                                        finger += amount
-                                    },
-                                    onDragEnd = { drop() },
-                                    onDragCancel = { dragged = null; shift = Offset.Zero }
-                                )
-                            }
-                    ) { TabCard(browser, item, groups, onBack) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TabCard(browser: Browser, item: Tab, groups: List<String>, onBack: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    val active = item == browser.tab
-    Card(
-        onClick = { browser.index = browser.tabs.indexOf(item); onBack() },
-        border = if (active) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(item.title.ifBlank { "Tab baru" }, Modifier.weight(1f).padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Box {
-                IconButton({ menu = true }, Modifier.size(32.dp)) { Icon(Icons.Default.MoreVert, "Grup") }
-                DropdownMenu(menu, { menu = false }) {
-                    groups.filter { it != item.group }.forEach { name ->
-                        DropdownMenuItem({ Text("Pindah ke $name") }, { item.group = name; menu = false })
-                    }
-                    DropdownMenuItem({ Text("Grup baru") }, {
-                        item.group = generateSequence(1) { it + 1 }.map { "Grup $it" }.first { it !in groups }
-                        menu = false
-                    })
-                    if (item.group.isNotEmpty()) DropdownMenuItem({ Text("Keluarkan dari grup") }, { item.group = ""; menu = false })
-                }
-            }
-            IconButton({ browser.close(item) }, Modifier.size(32.dp)) { Icon(Icons.Default.Close, "Tutup") }
-        }
-        Box(Modifier.fillMaxWidth().height(200.dp).background(MaterialTheme.colorScheme.surface), Alignment.Center) {
-            val shot = item.shot
-            if (shot != null) Image(shot, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
-            else Text(pretty(item.url), Modifier.padding(8.dp), maxLines = 3)
-        }
-    }
-}
-
-@Composable
 fun DownloadsPage(onBack: () -> Unit) {
     val context = LocalContext.current
     remember { Downloads.load(context) }
@@ -253,40 +151,49 @@ fun DownloadsPage(onBack: () -> Unit) {
         return
     }
     Page("Unduhan", onBack) {
+        val (finished, active) = Downloads.jobs.partition { it.state == State.DONE }
         if (Downloads.jobs.isEmpty()) Text("Belum ada unduhan", Modifier.padding(12.dp))
         LazyColumn {
-            items(Downloads.jobs.toList(), key = { it.id }) { job ->
-                ListItem(
-                    headlineContent = { Text(job.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = {
-                        Column {
-                            val size = Formatter.formatFileSize(context, job.done)
-                            val percent = if (job.percent >= 0) " (${job.percent}%)" else ""
-                            Text(when (job.state) {
-                                State.RUNNING -> "Mengunduh $size$percent"
-                                State.PAUSED -> "Dijeda $size$percent"
-                                State.FAILED -> job.error.ifEmpty { "Gagal" }
-                                State.DONE -> size
-                            })
-                            if (job.state != State.DONE && job.percent >= 0) LinearProgressIndicator({ job.percent / 100f }, Modifier.fillMaxWidth())
-                            else if (job.state == State.RUNNING) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        }
-                    },
-                    trailingContent = {
-                        Row {
-                            if (job.state == State.DONE) IconButton({ DownloadService.delete(context, job) }) { Icon(Icons.Default.Delete, "Hapus") }
-                            else {
-                                val running = job.state == State.RUNNING
-                                IconButton({ DownloadService.send(context, if (running) "pause" else "resume", job.id) }) {
-                                    Icon(if (running) Icons.Default.Pause else Icons.Default.PlayArrow, if (running) "Jeda" else "Lanjut")
-                                }
-                                IconButton({ DownloadService.send(context, "cancel", job.id) }) { Icon(Icons.Default.Close, "Batal") }
-                            }
-                        }
-                    },
-                    modifier = Modifier.clickable { if (job.state == State.DONE) preview = job }
-                )
+            item {
+                if (active.isNotEmpty()) Group("Berlangsung") { active.forEach { job -> key(job.id) { DownloadRow(job) {} } } }
+                if (finished.isNotEmpty()) Group("Selesai") { finished.forEach { job -> key(job.id) { DownloadRow(job) { preview = job } } } }
             }
+        }
+    }
+}
+
+@Composable
+private fun DownloadRow(job: Job, onOpen: () -> Unit) {
+    val context = LocalContext.current
+    val running = job.state == State.RUNNING
+    val size = Formatter.formatFileSize(context, job.done)
+    val percent = if (job.percent >= 0) " · ${job.percent}%" else ""
+    val status = when (job.state) {
+        State.RUNNING -> "Mengunduh $size$percent"
+        State.PAUSED -> "Dijeda $size$percent"
+        State.FAILED -> job.error.ifEmpty { "Gagal" }
+        State.DONE -> size
+    }
+    val icon = when {
+        job.mime.startsWith("video") || job.stream -> Icons.Default.Movie
+        job.mime.startsWith("image") -> Icons.Default.Image
+        job.mime.startsWith("audio") -> Icons.Default.MusicNote
+        else -> Icons.Default.InsertDriveFile
+    }
+    Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(6.dp))) {
+        Item(icon, Color(0xFF93C5FD), job.name, status, onOpen) {
+            if (job.state == State.DONE) IconButton({ DownloadService.delete(context, job) }) { Icon(Icons.Default.Delete, "Hapus") }
+            else {
+                IconButton({ DownloadService.send(context, if (running) "pause" else "resume", job.id) }) {
+                    Icon(if (running) Icons.Default.Pause else Icons.Default.PlayArrow, if (running) "Jeda" else "Lanjut")
+                }
+                IconButton({ DownloadService.send(context, "cancel", job.id) }) { Icon(Icons.Default.Close, "Batal") }
+            }
+        }
+        if (job.state != State.DONE) {
+            val bar = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp)
+            if (job.percent >= 0) LinearProgressIndicator({ job.percent / 100f }, bar)
+            else if (running) LinearProgressIndicator(bar)
         }
     }
 }
