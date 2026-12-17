@@ -1,6 +1,7 @@
 package com.fourcollective.orbit
 
 import android.content.Intent
+import android.net.Uri
 import android.view.ViewGroup
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -49,7 +50,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -123,7 +126,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         if (now - pressed < 2000) (context as android.app.Activity).finish()
         else {
             pressed = now
-            android.widget.Toast.makeText(context, "Tekan kembali sekali lagi untuk keluar", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(context, "Press back again to exit", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -159,7 +162,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         }
 
         val last = remember { arrayOf(Panel.Nav) }
-        if (panel != Panel.None && panel != Panel.Tabs && panel != Panel.Downloads) last[0] = panel
+        if (panel != Panel.None) last[0] = panel
         val shown = last[0]
         val open = panel == shown
 
@@ -194,14 +197,15 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                 requester.requestFocus()
                                 keyboard?.show()
                             }
+                            var field by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Action(Icons.Default.Add, "Cari dengan gambar", false) { picker.launch("image/*"); close() }
+                                Action(Icons.Default.Add, "Search by image", false) { picker.launch("image/*"); close() }
                                 Spacer(Modifier.width(8.dp))
                                 TextField(
-                                    value = query,
-                                    onValueChange = { query = it },
+                                    value = field,
+                                    onValueChange = { field = it; query = it.text },
                                     modifier = Modifier.weight(1f).focusRequester(requester),
-                                    placeholder = { Text("Cari atau ketik alamat") },
+                                    placeholder = { Text("Search or enter address") },
                                     singleLine = true,
                                     shape = CircleShape,
                                     colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
@@ -209,44 +213,44 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                     keyboardActions = KeyboardActions(onGo = { go(query) })
                                 )
                             }
-                            Suggestions(browser, query, { query = it }) { go(it) }
+                            Suggestions(browser, query, { query = it; field = TextFieldValue(it, TextRange(it.length)) }) { go(it) }
                         }
                         Panel.Nav -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             UrlCard(tab.url, { browser.copy(it) }) { go(it) }
                             NetworkCards()
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                Action(Icons.Default.Settings, "Setelan") { panel = Panel.Settings }
-                                Action(Icons.Default.Download, "Unduhan") { panel = Panel.Downloads }
-                                Action(Icons.Default.Translate, "Terjemah") { browser.translate(); close() }
-                                Action(if (browser.adblock) Icons.Default.Shield else Icons.Default.GppBad, "Iklan") { browser.toggleAds(); close() }
+                                Action(Icons.Default.Settings, "Settings") { panel = Panel.Settings }
+                                Action(Icons.Default.Download, "Downloads") { panel = Panel.Downloads }
+                                Action(Icons.Default.Translate, "Translate") { browser.translate(); close() }
+                                Action(if (browser.adblock) Icons.Default.Shield else Icons.Default.GppBad, "Ad block") { browser.toggleAds(); close() }
                                 Action(Icons.Default.FilterNone, "Tab (${browser.tabs.size})") { tab.snap(); panel = Panel.Tabs }
                             }
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                Action(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") { browser.back(); close() }
-                                Action(Icons.AutoMirrored.Filled.ArrowForward, "Maju") { browser.forward(); close() }
-                                Action(Icons.Default.Refresh, "Muat ulang") { tab.web.reload(); close() }
-                                Action(Icons.Default.Home, "Beranda") { browser.goHome(); close() }
-                                Action(Icons.Default.Share, "Bagikan") { share(); close() }
+                                Action(Icons.AutoMirrored.Filled.ArrowBack, "Back") { browser.back(); close() }
+                                Action(Icons.AutoMirrored.Filled.ArrowForward, "Forward") { browser.forward(); close() }
+                                Action(Icons.Default.Refresh, "Reload") { tab.web.reload(); close() }
+                                Action(Icons.Default.Home, "Home") { browser.goHome(); close() }
+                                Action(Icons.Default.Share, "Share") { share(); close() }
                             }
                         }
                         Panel.Settings -> SettingsList(browser, { panel = Panel.History }, { panel = Panel.Banned }) { browser.clearData(); close() }
                         Panel.History -> HistoryList(browser, { panel = Panel.Settings }) { go(it) }
                         Panel.Banned -> BannedList(browser) { panel = Panel.Settings }
+                        Panel.Tabs -> TabsPage(browser, { close() }) { close() }
+                        Panel.Downloads -> DownloadsPage(browser) { close() }
                         else -> {}
                     }
                 }
             }
         }
 
-        AnimatedVisibility(panel == Panel.Tabs, enter = fadeIn() + scaleIn(initialScale = 0.92f), exit = fadeOut() + scaleOut(targetScale = 0.92f)) {
-            TabsPage(browser, { close() }) { close() }
-        }
-        AnimatedVisibility(panel == Panel.Downloads, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
-            DownloadsPage { close() }
+        browser.preview?.let { job ->
+            BackHandler { browser.preview = null }
+            Preview(Uri.parse(job.uri), job.name, job.mime) { browser.preview = null }
         }
 
         browser.media?.let { item ->
-            val kind = if (item.video) "video" else "gambar"
+            val kind = if (item.video) "video" else "image"
             fun act(block: () -> Unit) {
                 block()
                 browser.media = null
@@ -258,8 +262,8 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                 text = {
                     Column {
                         Entry("Download $kind", "") { act { browser.save(item.url) } }
-                        Entry("Salin URL", "") { act { browser.copy(item.url) } }
-                        Entry("Cari $kind di Google Lens", "") { act { browser.lens(item) } }
+                        Entry("Copy URL", "") { act { browser.copy(item.url) } }
+                        Entry("Search $kind with Google Lens", "") { act { browser.lens(item) } }
                     }
                 }
             )

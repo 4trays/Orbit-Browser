@@ -62,8 +62,8 @@ fun NetworkCards() {
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    Text("Penyimpanan ${size(total)}", style = MaterialTheme.typography.labelMedium)
-                    Text("Sisa ${size(free)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("Storage ${size(total)}", style = MaterialTheme.typography.labelMedium)
+                    Text("${size(free)} free", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
                 LinearProgressIndicator({ 1f - free.toFloat() / total }, Modifier.fillMaxWidth().height(8.dp))
             }
@@ -87,9 +87,9 @@ fun UrlCard(url: String, onCopy: (String) -> Unit, onGo: (String) -> Unit) {
     var text by remember(url) { mutableStateOf(url) }
     TextField(
         text, { text = it }, Modifier.fillMaxWidth(),
-        placeholder = { Text("Cari atau ketik alamat") },
+        placeholder = { Text("Search or enter address") },
         leadingIcon = { Icon(Icons.Default.Public, null) },
-        trailingIcon = { IconButton({ onCopy(text) }) { Icon(Icons.Default.ContentCopy, "Salin URL") } },
+        trailingIcon = { IconButton({ onCopy(text) }) { Icon(Icons.Default.ContentCopy, "Copy URL") } },
         singleLine = true,
         shape = RoundedCornerShape(28.dp),
         colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
@@ -122,13 +122,21 @@ fun Item(icon: ImageVector, tint: Color, title: String, subtitle: String, onClic
 fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, onClear: () -> Unit) {
     LazyColumn {
         item {
-            Text("Setelan", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.headlineMedium)
-            Group("Tampilan") {
+            Text("Settings", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.headlineMedium)
+            Group("Browsing") {
                 HomePicker(browser)
+                Item(Icons.Default.DesktopWindows, Color(0xFF93C5FD), "Desktop mode", "Request desktop sites", { browser.toggle(!browser.desktop, browser.offline) }) {
+                    Switch(browser.desktop, { browser.toggle(it, browser.offline) })
+                }
+                Item(Icons.Default.Storage, Color(0xFF86EFAC), "Prefer cache", "Save data", { browser.toggle(browser.desktop, !browser.offline) }) {
+                    Switch(browser.offline, { browser.toggle(browser.desktop, it) })
+                }
+            }
+            Group("Appearance") {
                 OrbSettings(browser)
                 Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        Text("Ukuran orb: ${browser.orbSize}")
+                        Text("Orb size: ${browser.orbSize}")
                         Slider(browser.orbSize.toFloat(), { browser.resize(it.toInt()) }, valueRange = 44f..92f, steps = 3)
                         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                             listOf("44", "56", "68", "80", "92").forEach { Text(it, style = MaterialTheme.typography.labelSmall) }
@@ -136,18 +144,13 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
                     }
                 }
             }
-            Group("Penjelajahan") {
-                Item(Icons.Default.DesktopWindows, Color(0xFF93C5FD), "Mode desktop", "Tampilkan situs versi komputer", { browser.toggle(!browser.desktop, browser.offline) }) {
-                    Switch(browser.desktop, { browser.toggle(it, browser.offline) })
-                }
-                Item(Icons.Default.Storage, Color(0xFF86EFAC), "Utamakan cache", "Hemat data", { browser.toggle(browser.desktop, !browser.offline) }) {
-                    Switch(browser.offline, { browser.toggle(browser.desktop, it) })
-                }
+            Group("Privacy") {
+                Item(Icons.Default.History, Color(0xFFFCD34D), "History", "${browser.history.size} pages", onHistory)
+                Item(Icons.Default.Block, Color(0xFFFCA5A5), "Blocked sites", "${browser.banned.size} sites", onBanned)
+                Item(Icons.Default.DeleteSweep, Color(0xFFD8B4FE), "Clear browsing data", "History, cookies and cache", onClear)
             }
-            Group("Privasi") {
-                Item(Icons.Default.History, Color(0xFFFCD34D), "Riwayat", "${browser.history.size} halaman", onHistory)
-                Item(Icons.Default.Block, Color(0xFFFCA5A5), "Situs diblokir", "${browser.banned.size} situs", onBanned)
-                Item(Icons.Default.DeleteSweep, Color(0xFFD8B4FE), "Hapus data penjelajahan", "Riwayat, cookie, cache", onClear)
+            Group("About") {
+                AboutCard()
             }
         }
     }
@@ -156,7 +159,7 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
 @Composable
 private fun Header(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
+        IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
         Text(title, style = MaterialTheme.typography.titleLarge)
     }
 }
@@ -164,19 +167,19 @@ private fun Header(title: String, onBack: () -> Unit) {
 @Composable
 fun HistoryList(browser: Browser, onBack: () -> Unit, onOpen: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
-    Header("Riwayat", onBack)
-    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Cari riwayat") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = CircleShape)
+    Header("History", onBack)
+    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search history") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = CircleShape)
     val days = browser.history.filter { it.title.contains(query, true) || it.url.contains(query, true) }.groupBy {
-        if (it.time == 0L) "Sebelumnya" else DateUtils.getRelativeTimeSpanString(it.time, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS).toString()
+        if (it.time == 0L) "Earlier" else DateUtils.getRelativeTimeSpanString(it.time, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS).toString()
     }
-    if (days.isEmpty()) Text("Tidak ada riwayat", Modifier.padding(12.dp))
+    if (days.isEmpty()) Text("No history", Modifier.padding(12.dp))
     LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         days.forEach { (day, visits) ->
             item { Text(day, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.primary) }
             items(visits) { visit ->
                 val clock = if (visit.time == 0L) "" else android.text.format.DateFormat.getTimeFormat(LocalContext.current).format(visit.time) + " · "
                 Item(Icons.Default.Public, Color(0xFF93C5FD), visit.title.ifBlank { pretty(visit.url) }, clock + Uri.parse(visit.url).host.orEmpty(), { onOpen(visit.url) }) {
-                    IconButton({ browser.removeVisit(visit) }) { Icon(Icons.Default.Close, "Hapus") }
+                    IconButton({ browser.removeVisit(visit) }) { Icon(Icons.Default.Close, "Delete") }
                 }
             }
         }
@@ -186,17 +189,17 @@ fun HistoryList(browser: Browser, onBack: () -> Unit, onOpen: (String) -> Unit) 
 @Composable
 fun BannedList(browser: Browser, onBack: () -> Unit) {
     var input by remember { mutableStateOf("") }
-    Header("Situs diblokir (${browser.banned.size})", onBack)
-    OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(), placeholder = { Text("contoh.com") }, singleLine = true, shape = CircleShape,
+    Header("Blocked sites (${browser.banned.size})", onBack)
+    OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(), placeholder = { Text("example.com") }, singleLine = true, shape = CircleShape,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { browser.ban(input); input = "" }),
-        trailingIcon = { IconButton({ browser.ban(input); input = "" }) { Icon(Icons.Default.Add, "Blokir") } })
-    if (browser.tab.url.startsWith("http")) TextButton({ browser.ban(browser.tab.url) }) { Text("Blokir ${Uri.parse(browser.tab.url).host}") }
-    if (browser.banned.isEmpty()) Text("Belum ada situs yang diblokir", Modifier.padding(12.dp))
+        )
+    if (browser.tab.url.startsWith("http")) TextButton({ browser.ban(browser.tab.url) }) { Text("Block ${Uri.parse(browser.tab.url).host}") }
+    if (browser.banned.isEmpty()) Text("No blocked sites", Modifier.padding(12.dp))
     LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         items(browser.banned.toList()) { host ->
-            Item(Icons.Default.Block, Color(0xFFFCA5A5), host, "Termasuk semua subdomain", {}) {
-                TextButton({ browser.unban(host) }) { Text("Buka") }
+            Item(Icons.Default.Block, Color(0xFFFCA5A5), host, "Includes all subdomains", {}) {
+                TextButton({ browser.unban(host) }) { Text("Unblock") }
             }
         }
     }

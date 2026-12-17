@@ -39,7 +39,7 @@ fun TabsPage(browser: Browser, onExit: () -> Unit, onBack: () -> Unit) {
     if (opened !in groups) opened = ""
     BackHandler(enabled = opened.isNotEmpty()) { opened = "" }
 
-    fun fresh() = generateSequence(1) { it + 1 }.map { "Grup $it" }.first { it !in groups }
+    fun fresh() = generateSequence(1) { it + 1 }.map { "Group $it" }.first { it !in groups }
 
     fun drop() {
         val item = dragged
@@ -65,7 +65,7 @@ fun TabsPage(browser: Browser, onExit: () -> Unit, onBack: () -> Unit) {
             onBack()
         }) {
             Icon(Icons.Default.AddToPhotos, null)
-            Text("  Tab baru")
+            Text("  New tab")
         }
     }) {
         LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -118,7 +118,7 @@ private fun Frame(title: String, color: Color?, pinned: Boolean, muted: Boolean,
                 IconButton({ open = true }, Modifier.size(32.dp)) { Icon(Icons.Default.MoreVert, "Menu") }
                 DropdownMenu(open, { open = false }) { menu { open = false } }
             }
-            IconButton(onClose, Modifier.size(32.dp)) { Icon(Icons.Default.Close, "Tutup") }
+            IconButton(onClose, Modifier.size(32.dp)) { Icon(Icons.Default.Close, "Close") }
         }
         Box(Modifier.fillMaxWidth().height(200.dp).background(MaterialTheme.colorScheme.surface), Alignment.Center) { body() }
     }
@@ -139,16 +139,16 @@ private fun Shot(tab: Tab, modifier: Modifier) {
 @Composable
 private fun TabCard(browser: Browser, item: Tab, groups: List<String>, fresh: () -> String, onBack: () -> Unit) {
     Frame(
-        item.title.ifBlank { "Tab baru" }, if (item == browser.tab) MaterialTheme.colorScheme.primary else null, item.pinned, item.muted,
+        item.title.ifBlank { "New tab" }, if (item == browser.tab) MaterialTheme.colorScheme.primary else null, item.pinned, item.muted,
         onClick = { browser.index = browser.tabs.indexOf(item); onBack() },
         onClose = { browser.close(item) },
         menu = { done ->
-            Option("Salin URL") { browser.copy(item.url); done() }
-            Option(if (item.pinned) "Lepas pin" else "Pin tab") { item.pinned = !item.pinned; done() }
-            Option(if (item.muted) "Suarakan tab" else "Bisukan tab") { browser.mute(item, !item.muted); done() }
-            groups.filter { it != item.group }.forEach { name -> Option("Pindah ke $name") { item.group = name; done() } }
-            Option("Grup baru") { item.group = fresh(); done() }
-            if (item.group.isNotEmpty()) Option("Keluarkan dari grup") { item.group = ""; done() }
+            Option("Copy URL") { browser.copy(item.url); done() }
+            Option(if (item.pinned) "Unpin tab" else "Pin tab") { item.pinned = !item.pinned; done() }
+            Option(if (item.muted) "Unmute tab" else "Mute tab") { browser.mute(item, !item.muted); done() }
+            groups.filter { it != item.group }.forEach { name -> Option("Move to $name") { item.group = name; done() } }
+            Option("New group") { item.group = fresh(); done() }
+            if (item.group.isNotEmpty()) Option("Remove from group") { item.group = ""; done() }
         }
     ) { Shot(item, Modifier.fillMaxSize()) }
 }
@@ -163,10 +163,10 @@ private fun GroupCard(browser: Browser, group: String, onOpen: () -> Unit) {
         onClick = onOpen,
         onClose = { members.forEach { browser.close(it) } },
         menu = { done ->
-            Option(if (pinned) "Lepas pin grup" else "Pin grup") { members.forEach { it.pinned = !pinned }; done() }
-            Option(if (muted) "Suarakan grup" else "Bisukan grup") { members.forEach { browser.mute(it, !muted) }; done() }
-            Option("Salin semua URL") { browser.copy(members.joinToString("\n") { it.url }); done() }
-            Option("Pisahkan grup") { members.forEach { it.group = "" }; done() }
+            Option(if (pinned) "Unpin group" else "Pin group") { members.forEach { it.pinned = !pinned }; done() }
+            Option(if (muted) "Unmute group" else "Mute group") { members.forEach { browser.mute(it, !muted) }; done() }
+            Option("Copy all URLs") { browser.copy(members.joinToString("\n") { it.url }); done() }
+            Option("Ungroup") { members.forEach { it.group = "" }; done() }
         }
     ) {
         Column(Modifier.padding(4.dp), Arrangement.spacedBy(4.dp)) {

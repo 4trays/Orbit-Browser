@@ -3,6 +3,7 @@ package com.fourcollective.orbit
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.WindowCompat
@@ -47,6 +48,7 @@ class Tab(val web: WebView, val view: SwipeRefreshLayout) {
     val videos = mutableListOf<String>()
     var opener: String? = null
     var parent: Tab? = null
+    var locked = false
     var guard: ScriptHandler? = null
     var pinned by mutableStateOf(false)
     var muted by mutableStateOf(false)
@@ -115,6 +117,7 @@ class Browser(private val context: Context) {
     var loader by mutableStateOf(prefs.getInt("loader", 0))
     var orbSize by mutableStateOf(prefs.getInt("size", 68))
     var media by mutableStateOf<Media?>(null)
+    var preview by mutableStateOf<Job?>(null)
     var video by mutableStateOf<String?>(null)
     var fullscreen by mutableStateOf<View?>(null)
     val banned = mutableStateListOf<String>().apply { addAll(prefs.getStringSet("banned", emptySet()).orEmpty()) }
@@ -124,10 +127,10 @@ class Browser(private val context: Context) {
     fun ban(input: String) {
         val text = input.trim().lowercase()
         val host = Uri.parse(if ("://" in text) text else "https://$text").host?.removePrefix("www.")
-        if (host == null || '.' !in host) return toast("Alamat tidak valid")
+        if (host == null || '.' !in host) return toast("Invalid address")
         if (host !in banned) banned.add(host)
         prefs.edit().putStringSet("banned", banned.toSet()).apply()
-        toast("$host diblokir")
+        toast("$host blocked")
     }
 
     fun unban(host: String) {
@@ -136,7 +139,7 @@ class Browser(private val context: Context) {
     }
 
     fun mute(target: Tab, value: Boolean) {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) return toast("WebView perlu diperbarui untuk bisu")
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) return toast("Update WebView to mute tabs")
         WebViewCompat.setAudioMuted(target.web, value)
         target.muted = value
     }
@@ -215,7 +218,7 @@ class Browser(private val context: Context) {
         }.onSuccess {
             orbVersion++
             style(5, loader)
-        }.onFailure { toast("Gambar gagal dibaca") }
+        }.onFailure { toast("Unable to read image") }
     }
 
     fun inspect() {
@@ -226,7 +229,7 @@ class Browser(private val context: Context) {
             val code = runCatching { URL("https://cdn.jsdelivr.net/npm/eruda@3.4.1/eruda.min.js").readText() }.getOrNull()
             target.view.post {
                 devtools = code
-                if (code == null) toast("Gagal memuat inspect element") else show()
+                if (code == null) toast("Unable to load Inspect Element") else show()
             }
         }
     }
@@ -254,7 +257,7 @@ class Browser(private val context: Context) {
         prefs.edit().putBoolean("adblock", adblock).apply()
         tabs.forEach { guard(it) }
         tab.web.reload()
-        toast(if (adblock) "Pemblokir iklan aktif" else "Pemblokir iklan mati")
+        toast(if (adblock) "Ad blocker on" else "Ad blocker off")
     }
 
     fun resize(value: Int) {
@@ -270,7 +273,7 @@ class Browser(private val context: Context) {
 
     fun copy(text: String) {
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("url", text))
-        toast("Disalin")
+        toast("Copied")
     }
 
     fun save(url: String) = download(url, tab.web.settings.userAgentString, null, MimeTypeMap.getSingleton().getMimeTypeFromExtension(MimeTypeMap.getFileExtensionFromUrl(url)))
@@ -279,7 +282,7 @@ class Browser(private val context: Context) {
         val source = item.frame.ifEmpty { item.url }
         if (source.startsWith("data:")) upload(tab, source.substringAfter(","))
         else if (source.startsWith("http") && !(item.video && item.frame.isEmpty())) open("https://lens.google.com/uploadbyurl?url=${Uri.encode(source)}")
-        else toast("Video ini tidak bisa dicari")
+        else toast("This video cannot be searched")
     }
 
     private fun upload(target: Tab, data: String) {
@@ -299,6 +302,16 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
         }
     }
 
+    private fun lockRefresh(web: WebView, x: Float, y: Float) {
+        val target = tabs.firstOrNull { it.web == web } ?: return
+        target.locked = false
+        if (y < 0.15f) return
+        val script = """(()=>{const v=window.visualViewport,d=document.scrollingElement||document.documentElement;let e=document.elementFromPoint($x*v.width,$y*v.height);
+for(;e&&e!==d&&e!==document.body;e=e.parentElement){const c=getComputedStyle(e);if(c.scrollSnapType!=='none'||/auto|scroll/.test(c.overflowY)&&e.scrollTop>0)return true}
+return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
+        web.evaluateJavascript(script) { target.locked = it == "true" }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun longPress(web: WebView) {
         var x = 0f
@@ -306,6 +319,7 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
         web.setOnTouchListener { _, event ->
             x = event.x / web.width
             y = event.y / web.height
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) lockRefresh(web, x, y)
             false
         }
         web.setOnLongClickListener {
@@ -340,7 +354,7 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
         val tab = Tab(web, view)
         setup(tab)
         view.addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        view.setOnChildScrollUpCallback { _, _ -> web.scrollY > 0 }
+        view.setOnChildScrollUpCallback { _, _ -> web.scrollY > 0 || tab.locked }
         view.setOnRefreshListener { web.reload() }
         tabs.add(tab)
         index = tabs.lastIndex
@@ -368,7 +382,7 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
             while (searches.size > 50) searches.removeAt(searches.lastIndex)
             saveSearches()
         }
-        if (isAddress(text) && isBanned(Uri.parse(toUrl(text, "")).host)) return toast("Situs ini diblokir")
+        if (isAddress(text) && isBanned(Uri.parse(toUrl(text, "")).host)) return toast("This site is blocked")
         val search = engines.firstOrNull { it.second == homepage }?.third ?: engines[0].third
         tab.web.loadUrl(toUrl(text, search))
     }
@@ -392,7 +406,7 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
     fun saveHome(value: String) {
         homepage = value.trim().ifBlank { engines[0].second }
         prefs.edit().putString("home", homepage).apply()
-        toast("Beranda disimpan")
+        toast("Homepage saved")
     }
 
     private fun apply(web: WebView) = web.settings.run {
@@ -422,7 +436,7 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
             it.web.clearHistory()
             it.web.clearFormData()
         }
-        toast("Data penjelajahan dihapus")
+        toast("Browsing data cleared")
     }
 
     fun translate() {
@@ -444,17 +458,17 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
                 Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
             }.getOrNull()
             target.view.post {
-                if (data == null) return@post toast("Gambar gagal dibaca")
+                if (data == null) return@post toast("Unable to read image")
                 upload(target, data)
             }
         }
     }
 
     private fun download(url: String, agent: String, disposition: String?, mime: String?) {
-        if (!url.startsWith("http")) return toast("Jenis unduhan ini belum didukung")
+        if (!url.startsWith("http")) return toast("This download type is not supported")
         val name = if (url.substringBefore('?').endsWith(".m3u8")) "video-${System.currentTimeMillis()}.ts" else URLUtil.guessFileName(url, disposition, mime)
         DownloadService.add(context, url, agent, tab.url, name, mime.orEmpty())
-        toast("Mengunduh $name")
+        toast("Downloading $name")
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -557,7 +571,7 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
                     val host = request.url.host.orEmpty()
                     val stop = isBanned(host) || (adblock && blocked(host))
                     if (stop && request.isForMainFrame) {
-                        toast("Diblokir: $host")
+                        toast("Blocked: $host")
                         if (view.url.isNullOrEmpty() && tab.parent != null) view.post {
                             tab.parent?.let { if (it in tabs) index = tabs.indexOf(it) }
                             close(tab)

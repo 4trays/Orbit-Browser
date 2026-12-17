@@ -75,8 +75,8 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        manager.createNotificationChannel(NotificationChannel("dl", "Unduhan", NotificationManager.IMPORTANCE_LOW))
-        val summary = builder().setContentTitle("Orbit mengunduh").build()
+        manager.createNotificationChannel(NotificationChannel("dl", "Downloads", NotificationManager.IMPORTANCE_LOW))
+        val summary = builder().setContentTitle("Orbit is downloading").build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, summary, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(1, summary)
         Downloads.load(this)
         val id = intent?.getIntExtra("id", 0) ?: 0
@@ -105,13 +105,13 @@ class DownloadService : Service() {
     private fun show(job: Job) {
         val running = job.state == State.RUNNING
         val note = builder().setContentTitle(job.name)
-        if (job.state == State.DONE) note.setSmallIcon(android.R.drawable.stat_sys_download_done).setContentText("Unduhan selesai")
+        if (job.state == State.DONE) note.setSmallIcon(android.R.drawable.stat_sys_download_done).setContentText("Download complete")
         else {
-            note.setContentText(if (running) "Mengunduh" else if (job.state == State.PAUSED) "Dijeda" else job.error)
+            note.setContentText(if (running) "Downloading" else if (job.state == State.PAUSED) "Paused" else job.error)
             note.setOngoing(running)
             if (job.state != State.FAILED) note.setProgress(100, job.percent.coerceAtLeast(0), running && job.percent < 0)
-            note.addAction(if (running) action(job, "pause", "Jeda") else action(job, "resume", "Lanjut"))
-            note.addAction(action(job, "cancel", "Batal"))
+            note.addAction(if (running) action(job, "pause", "Pause") else action(job, "resume", "Resume"))
+            note.addAction(action(job, "cancel", "Cancel"))
         }
         manager.notify(job.id, note.build())
     }
@@ -146,7 +146,7 @@ class DownloadService : Service() {
                     if (run != job.run) return@post
                     saved.onSuccess { job.state = State.DONE }.onFailure {
                         job.state = State.FAILED
-                        job.error = if (it is IllegalStateException) it.message.orEmpty() else "Unduhan gagal"
+                        job.error = if (it is IllegalStateException) it.message.orEmpty() else "Download failed"
                     }
                     Downloads.save(this)
                     show(job)
@@ -187,12 +187,12 @@ class DownloadService : Service() {
         val connection = connect(job, URL(job.link), file.length())
         val code = connection.responseCode
         if (code != 416 || file.length() != job.total) {
-            check(code in 200..299) { "Server menolak ($code)" }
+            check(code in 200..299) { "Server refused ($code)" }
             if (code == 206) file.seek(file.length()) else file.setLength(0)
             val length = connection.contentLengthLong
             job.total = if (length > 0) file.filePointer + length else 0
             copy(job, run, connection, file)
-            check(run != job.run || job.total == 0L || file.length() >= job.total) { "Koneksi terputus" }
+            check(run != job.run || job.total == 0L || file.length() >= job.total) { "Connection lost" }
         }
     }
 
@@ -201,15 +201,15 @@ class DownloadService : Service() {
         fun read() = connect(job, url).inputStream.bufferedReader().use { it.readText() }.lines().map { it.trim() }
         var lines = read()
         if (lines.any { it.startsWith("#EXT-X-STREAM-INF") }) {
-            check(lines.none { it.startsWith("#EXT-X-MEDIA") && "TYPE=AUDIO" in it && "URI=" in it }) { "Audio terpisah belum didukung" }
+            check(lines.none { it.startsWith("#EXT-X-MEDIA") && "TYPE=AUDIO" in it && "URI=" in it }) { "Separate audio tracks are not supported" }
             val best = lines.indices.filter { lines[it].startsWith("#EXT-X-STREAM-INF") }
                 .maxBy { Regex("[:,]BANDWIDTH=(\\d+)").find(lines[it])?.groupValues?.get(1)?.toLong() ?: 0L }
             url = URL(url, lines.drop(best + 1).first { it.isNotEmpty() && !it.startsWith("#") })
             lines = read()
         }
-        check(lines.none { it.startsWith("#EXT-X-KEY") && "METHOD=NONE" !in it }) { "Video terenkripsi" }
-        check(lines.any { it == "#EXT-X-ENDLIST" }) { "Siaran langsung tidak didukung" }
-        check(lines.none { it.startsWith("#EXT-X-BYTERANGE") }) { "Format stream belum didukung" }
+        check(lines.none { it.startsWith("#EXT-X-KEY") && "METHOD=NONE" !in it }) { "This video is encrypted" }
+        check(lines.any { it == "#EXT-X-ENDLIST" }) { "Live streams are not supported" }
+        check(lines.none { it.startsWith("#EXT-X-BYTERANGE") }) { "Unsupported stream format" }
         val init = lines.firstOrNull { it.startsWith("#EXT-X-MAP") }?.substringAfter("URI=\"")?.substringBefore('"')
         val list = listOfNotNull(init) + lines.filter { it.isNotEmpty() && !it.startsWith("#") }
         job.parts = list.size
@@ -220,7 +220,7 @@ class DownloadService : Service() {
             file.seek(job.done)
             while (job.part < list.size && run == job.run) {
                 val connection = connect(job, URL(url, list[job.part]))
-                check(connection.responseCode in 200..299) { "Server menolak (${connection.responseCode})" }
+                check(connection.responseCode in 200..299) { "Server refused (${connection.responseCode})" }
                 copy(job, run, connection, file)
                 if (run == job.run) {
                     job.done = file.filePointer
@@ -249,7 +249,7 @@ class DownloadService : Service() {
             val folder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }
             var file = File(folder, job.name)
             if (file.exists()) file = File(folder, "${job.id}-${job.name}")
-            check(runCatching { source.copyTo(file) }.isSuccess) { "Izin penyimpanan ditolak" }
+            check(runCatching { source.copyTo(file) }.isSuccess) { "Storage permission denied" }
             source.delete()
             val system = getSystemService(DownloadManager::class.java)
             @Suppress("DEPRECATION")

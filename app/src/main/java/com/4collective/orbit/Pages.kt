@@ -79,14 +79,14 @@ fun HomePicker(browser: Browser) {
     var custom by remember { mutableStateOf(engines.none { it.second == browser.homepage }) }
     var url by remember { mutableStateOf(browser.homepage) }
     val index = engines.indexOfFirst { it.second == browser.homepage }
-    Choice("Beranda", engines.map { it.first } + "URL kustom", if (custom || index < 0) engines.size else index) {
+    Choice("Home", engines.map { it.first } + "Custom URL", if (custom || index < 0) engines.size else index) {
         custom = it == engines.size
         if (!custom) browser.saveHome(engines[it].second)
     }
     if (custom) {
-        OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("URL beranda") }, singleLine = true,
+        OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("Homepage URL") }, singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { browser.saveHome(url) }))
-        TextButton({ browser.saveHome(url) }) { Text("Simpan beranda") }
+        TextButton({ browser.saveHome(url) }) { Text("Save homepage") }
     }
 }
 
@@ -95,10 +95,10 @@ fun OrbSettings(browser: Browser) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
         if (it != null) browser.setOrbImage(it)
     }
-    Choice("Bentuk orb", orbShapes, browser.shape, { OrbPreview(browser, it, null) }) {
+    Choice("Orb style", orbShapes, browser.shape, { OrbPreview(browser, it, null) }) {
         if (it == 5) picker.launch("image/*") else browser.style(it, browser.loader)
     }
-    Choice("Loading orb", orbLoaders, browser.loader, { OrbPreview(browser, browser.shape, it) }) { browser.style(browser.shape, it) }
+    Choice("Orb loading style", orbLoaders, browser.loader, { OrbPreview(browser, browser.shape, it) }) { browser.style(browser.shape, it) }
 }
 
 @Composable
@@ -133,34 +133,27 @@ fun Choice(label: String, options: List<String>, selected: Int, preview: (@Compo
 
 @Composable
 fun Page(title: String, onBack: () -> Unit, action: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
-    Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.systemBarsPadding().padding(horizontal = 12.dp)) {
+    Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
+                IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 Text(title, Modifier.weight(1f).padding(12.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 action()
             }
-            content()
-        }
+        content()
     }
 }
 
 @Composable
-fun DownloadsPage(onBack: () -> Unit) {
+fun DownloadsPage(browser: Browser, onBack: () -> Unit) {
     val context = LocalContext.current
     remember { Downloads.load(context) }
-    var preview by remember { mutableStateOf<Job?>(null) }
-    preview?.let {
-        Preview(Uri.parse(it.uri), it.name, it.mime) { preview = null }
-        return
-    }
-    Page("Unduhan", onBack) {
+    Page("Downloads", onBack) {
         val (finished, active) = Downloads.jobs.partition { it.state == State.DONE }
-        if (Downloads.jobs.isEmpty()) Text("Belum ada unduhan", Modifier.padding(12.dp))
+        if (Downloads.jobs.isEmpty()) Text("No downloads yet", Modifier.padding(12.dp))
         LazyColumn {
             item {
-                if (active.isNotEmpty()) Group("Berlangsung") { active.forEach { job -> key(job.id) { DownloadRow(job) {} } } }
-                if (finished.isNotEmpty()) Group("Selesai") { finished.forEach { job -> key(job.id) { DownloadRow(job) { preview = job } } } }
+                if (active.isNotEmpty()) Group("In progress") { active.forEach { job -> key(job.id) { DownloadRow(job) {} } } }
+                if (finished.isNotEmpty()) Group("Completed") { finished.forEach { job -> key(job.id) { DownloadRow(job) { browser.preview = job } } } }
             }
         }
     }
@@ -173,9 +166,9 @@ private fun DownloadRow(job: Job, onOpen: () -> Unit) {
     val size = Formatter.formatFileSize(context, job.done)
     val percent = if (job.percent >= 0) " · ${job.percent}%" else ""
     val status = when (job.state) {
-        State.RUNNING -> "Mengunduh $size$percent"
-        State.PAUSED -> "Dijeda $size$percent"
-        State.FAILED -> job.error.ifEmpty { "Gagal" }
+        State.RUNNING -> "Downloading $size$percent"
+        State.PAUSED -> "Paused $size$percent"
+        State.FAILED -> job.error.ifEmpty { "Failed" }
         State.DONE -> size
     }
     val icon = when {
@@ -186,12 +179,12 @@ private fun DownloadRow(job: Job, onOpen: () -> Unit) {
     }
     Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(6.dp))) {
         Item(icon, Color(0xFF93C5FD), job.name, status, onOpen) {
-            if (job.state == State.DONE) IconButton({ DownloadService.delete(context, job) }) { Icon(Icons.Default.Delete, "Hapus") }
+            if (job.state == State.DONE) IconButton({ DownloadService.delete(context, job) }) { Icon(Icons.Default.Delete, "Delete") }
             else {
                 IconButton({ DownloadService.send(context, if (running) "pause" else "resume", job.id) }) {
-                    Icon(if (running) Icons.Default.Pause else Icons.Default.PlayArrow, if (running) "Jeda" else "Lanjut")
+                    Icon(if (running) Icons.Default.Pause else Icons.Default.PlayArrow, if (running) "Pause" else "Resume")
                 }
-                IconButton({ DownloadService.send(context, "cancel", job.id) }) { Icon(Icons.Default.Close, "Batal") }
+                IconButton({ DownloadService.send(context, "cancel", job.id) }) { Icon(Icons.Default.Close, "Cancel") }
             }
         }
         if (job.state != State.DONE) {

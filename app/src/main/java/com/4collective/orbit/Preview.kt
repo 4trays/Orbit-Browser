@@ -41,7 +41,7 @@ fun Preview(uri: Uri, name: String, type: String, onBack: () -> Unit) {
     fun external() {
         runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-        }.onFailure { Toast.makeText(context, "File tidak bisa dibuka", Toast.LENGTH_SHORT).show() }
+        }.onFailure { Toast.makeText(context, "Unable to open file", Toast.LENGTH_SHORT).show() }
     }
     BackHandler(onBack = onBack)
     val media = mime.startsWith("image/") || mime.startsWith("video/")
@@ -62,20 +62,20 @@ fun Preview(uri: Uri, name: String, type: String, onBack: () -> Unit) {
                 mime == "application/pdf" -> Pdf(uri)
                 mime.startsWith("text/") || mime == "application/json" -> {
                     val text = remember(uri) {
-                        runCatching { context.contentResolver.openInputStream(uri)!!.bufferedReader().use { reader -> CharArray(100000).let { String(it, 0, reader.read(it).coerceAtLeast(0)) } } }.getOrDefault("Gagal membaca file")
+                        runCatching { context.contentResolver.openInputStream(uri)!!.bufferedReader().use { reader -> CharArray(100000).let { String(it, 0, reader.read(it).coerceAtLeast(0)) } } }.getOrDefault("Unable to read file")
                     }
                     Text(text, Modifier.verticalScroll(rememberScrollState()))
                 }
-                else -> Button({ external() }) { Text("Buka di aplikasi lain") }
+                else -> Button({ external() }) { Text("Open with another app") }
             }
         }
         Row(
             Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).displayCutoutPadding(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White) }
+            IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
             Text(name, Modifier.weight(1f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconButton({ external() }) { Icon(Icons.Default.OpenInNew, "Buka di aplikasi lain", tint = Color.White) }
+            IconButton({ external() }) { Icon(Icons.Default.OpenInNew, "Open with another app", tint = Color.White) }
         }
     }
 }
@@ -94,7 +94,7 @@ private fun Picture(uri: Uri) {
     }
     var zoom by remember { mutableStateOf(1f) }
     var shift by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-    if (bitmap == null) Text("Gambar gagal dibaca")
+    if (bitmap == null) Text("Unable to read image")
     else Box(
         Modifier.fillMaxSize().clipToBounds().pointerInput(Unit) {
             detectTransformGestures { _, pan, change, _ ->
@@ -112,7 +112,7 @@ private fun Pdf(uri: Uri) {
     val context = LocalContext.current
     val renderer = remember(uri) { runCatching { PdfRenderer(context.contentResolver.openFileDescriptor(uri, "r")!!) }.getOrNull() }
     DisposableEffect(renderer) { onDispose { renderer?.close() } }
-    if (renderer == null) Text("PDF gagal dibuka")
+    if (renderer == null) Text("Unable to open PDF")
     else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(renderer.pageCount) { index ->
             val page = remember(index) {

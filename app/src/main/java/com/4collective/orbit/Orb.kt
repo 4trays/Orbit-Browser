@@ -107,8 +107,8 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit) 
     }
 }
 
-val orbShapes = listOf("Planet", "Atom", "Heksagon", "Kristal", "Bintang", "Gambar galeri", "Bumi roket")
-val orbLoaders = listOf("Komet", "Radar", "Titik", "Segmen", "Denyut")
+val orbShapes = listOf("Planet", "Atom", "Hexagon", "Crystal", "Star", "Gallery image", "Rocket Earth")
+val orbLoaders = listOf("Comet", "Radar", "Dots", "Segments", "Pulse")
 
 private val cyan = Color(0xFF22D3EE)
 private val violet = Color(0xFF8B5CF6)
