@@ -29,7 +29,7 @@ private val colors = listOf(Color(0xFF8AB4F8), Color(0xFFF28B82), Color(0xFFFDD6
 private fun tint(group: String) = colors[(group.hashCode() and 0x7FFFFFFF) % colors.size]
 
 @Composable
-fun TabsPage(browser: Browser, onBack: () -> Unit) {
+fun TabsPage(browser: Browser, onExit: () -> Unit, onBack: () -> Unit) {
     var opened by remember { mutableStateOf("") }
     val bounds = remember { mutableMapOf<Any, Rect>() }
     var dragged by remember { mutableStateOf<Tab?>(null) }
@@ -58,7 +58,7 @@ fun TabsPage(browser: Browser, onBack: () -> Unit) {
         if (entry is Tab) entry.pinned else browser.tabs.any { it.group == entry && it.pinned }
     }
 
-    Page(opened.ifEmpty { "${browser.tabs.size} tab" }, { if (opened.isEmpty()) onBack() else opened = "" }, {
+    Page(opened.ifEmpty { "${browser.tabs.size} tab" }, { if (opened.isEmpty()) onExit() else opened = "" }, {
         FilledTonalButton({
             val tab = browser.newTab()
             tab.group = opened

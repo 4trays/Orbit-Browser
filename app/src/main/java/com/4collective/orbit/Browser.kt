@@ -113,6 +113,7 @@ class Browser(private val context: Context) {
     var adblock by mutableStateOf(prefs.getBoolean("adblock", true))
     var shape by mutableStateOf(prefs.getInt("shape", 6))
     var loader by mutableStateOf(prefs.getInt("loader", 0))
+    var orbSize by mutableStateOf(prefs.getInt("size", 68))
     var media by mutableStateOf<Media?>(null)
     var video by mutableStateOf<String?>(null)
     var fullscreen by mutableStateOf<View?>(null)
@@ -254,6 +255,11 @@ class Browser(private val context: Context) {
         tabs.forEach { guard(it) }
         tab.web.reload()
         toast(if (adblock) "Pemblokir iklan aktif" else "Pemblokir iklan mati")
+    }
+
+    fun resize(value: Int) {
+        orbSize = value
+        prefs.edit().putInt("size", value).apply()
     }
 
     fun style(newShape: Int, newLoader: Int) {

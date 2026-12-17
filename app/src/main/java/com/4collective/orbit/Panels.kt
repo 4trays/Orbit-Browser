@@ -48,8 +48,12 @@ fun NetworkCards() {
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
         Row(Modifier.padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Icon(Icons.Default.Speed, null, tint = MaterialTheme.colorScheme.primary)
-            Text("↓ ${speed(down)}", style = MaterialTheme.typography.titleMedium)
-            Text("↑ ${speed(up)}", style = MaterialTheme.typography.titleMedium)
+            listOf("↓ Download" to down, "↑ Upload" to up).forEach { (label, bytes) ->
+                Column {
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(speed(bytes), style = MaterialTheme.typography.titleMedium)
+                }
+            }
         }
     }
 }
@@ -82,6 +86,15 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
             Group("Tampilan") {
                 HomePicker(browser)
                 OrbSettings(browser)
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text("Ukuran orb: ${browser.orbSize}")
+                        Slider(browser.orbSize.toFloat(), { browser.resize(it.toInt()) }, valueRange = 44f..92f, steps = 3)
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                            listOf("44", "56", "68", "80", "92").forEach { Text(it, style = MaterialTheme.typography.labelSmall) }
+                        }
+                    }
+                }
             }
             Group("Penjelajahan") {
                 Item(Icons.Default.DesktopWindows, Color(0xFF93C5FD), "Mode desktop", "Tampilkan situs versi komputer", { browser.toggle(!browser.desktop, browser.offline) }) {

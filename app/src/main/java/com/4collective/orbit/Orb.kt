@@ -57,7 +57,7 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit) 
     } else 0f
 
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-        val size = with(LocalDensity.current) { 68.dp.toPx() }
+        val size = with(LocalDensity.current) { browser.orbSize.dp.toPx() }
         val width by rememberUpdatedState(constraints.maxWidth - size)
         val height by rememberUpdatedState(constraints.maxHeight - size)
 
@@ -69,7 +69,7 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit) 
         Box(
             Modifier
                 .offset { IntOffset((x * width).roundToInt(), (y * height).roundToInt()) }
-                .size(68.dp)
+                .size(browser.orbSize.dp)
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown()

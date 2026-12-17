@@ -4,7 +4,7 @@ import android.content.Intent
 import android.view.ViewGroup
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -69,7 +69,10 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         if (it != null) browser.searchImage(it)
     }
 
+    val keyboardController = LocalSoftwareKeyboardController.current
+
     fun close() {
+        keyboardController?.hide()
         panel = Panel.None
         focus.clearFocus()
     }
@@ -103,8 +106,38 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         }
     }
 
+    fun backPanel() {
+        when (panel) {
+            Panel.Settings, Panel.Downloads, Panel.Tabs -> {
+                focus.clearFocus()
+                panel = Panel.Nav
+            }
+            Panel.History, Panel.Banned -> panel = Panel.Settings
+            else -> close()
+        }
+    }
+
+    var pressed by remember { mutableStateOf(0L) }
+    BackHandler(enabled = panel == Panel.None && !tab.canBack && tab.parent == null) {
+        val now = System.currentTimeMillis()
+        if (now - pressed < 2000) (context as android.app.Activity).finish()
+        else {
+            pressed = now
+            android.widget.Toast.makeText(context, "Tekan kembali sekali lagi untuk keluar", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     BackHandler(enabled = panel != Panel.None || tab.canBack || tab.parent != null) {
-        if (panel == Panel.History || panel == Panel.Banned) panel = Panel.Settings else if (panel != Panel.None) close() else browser.back()
+        if (panel != Panel.None) backPanel() else browser.back()
+    }
+
+    var searching by remember { mutableStateOf(false) }
+    LaunchedEffect(panel) {
+        if (panel == Panel.Search) searching = true
+        else if (searching) {
+            delay(400)
+            searching = false
+        }
     }
 
     BackHandler(enabled = browser.fullscreen != null) { browser.exitFullscreen() }
@@ -113,7 +146,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         key(tab) {
             AndroidView(
                 factory = { tab.view.also { (it.parent as? ViewGroup)?.removeView(it) } },
-                modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding()
+                modifier = Modifier.fillMaxSize().systemBarsPadding().then(if (searching || panel == Panel.Search) Modifier else Modifier.imePadding())
             )
         }
 
@@ -129,8 +162,8 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         AnimatedVisibility(
             open,
             Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter),
-            enter = slideInVertically(spring(dampingRatio = 0.8f, stiffness = 380f)) { if (top) -it else it } + fadeIn(),
-            exit = slideOutVertically { if (top) -it else it } + fadeOut()
+            enter = if (top) fadeIn(tween(90)) else slideInVertically(tween(200)) { it } + fadeIn(),
+            exit = if (top) fadeOut(tween(90)) else slideOutVertically(tween(160)) { it } + fadeOut()
         ) {
             Column {
                 val found = browser.video
@@ -149,7 +182,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                             LaunchedEffect(Unit) {
                                 tab.web.clearFocus()
                                 view.requestFocus()
-                                delay(150)
+                                delay(100)
                                 requester.requestFocus()
                                 keyboard?.show()
                             }
@@ -197,7 +230,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         }
 
         AnimatedVisibility(panel == Panel.Tabs, enter = fadeIn() + scaleIn(initialScale = 0.92f), exit = fadeOut() + scaleOut(targetScale = 0.92f)) {
-            TabsPage(browser) { close() }
+            TabsPage(browser, { close() }) { close() }
         }
         AnimatedVisibility(panel == Panel.Downloads, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
             DownloadsPage { close() }
@@ -237,8 +270,9 @@ private fun Sheet(panel: Panel, onClose: () -> Unit, content: @Composable Column
     var measured by remember { mutableStateOf(0.dp) }
     Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(
-            Modifier.fillMaxWidth().systemBarsPadding().imePadding()
-                .then(height?.let { Modifier.height(it) } ?: Modifier.heightIn(max = 560.dp).animateContentSize())
+            Modifier.fillMaxWidth().systemBarsPadding()
+                .then(if (panel == Panel.Search) Modifier.heightIn(max = 420.dp) else Modifier.imePadding())
+                .then(if (panel == Panel.Search) Modifier else height?.let { Modifier.height(it) } ?: Modifier.heightIn(max = 560.dp).animateContentSize())
                 .onSizeChanged { measured = with(density) { it.height.toDp() } }
                 .padding(horizontal = 16.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
