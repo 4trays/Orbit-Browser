@@ -62,7 +62,6 @@ fun TabsPage(browser: Browser, onExit: () -> Unit, onBack: () -> Unit) {
         FilledTonalButton({
             val tab = browser.newTab()
             tab.group = opened
-            onBack()
         }) {
             Icon(Icons.Default.AddToPhotos, null)
             Text("  New tab")

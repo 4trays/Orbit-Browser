@@ -180,8 +180,8 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                 val found = browser.video
                 if (shown == Panel.Nav) {
                     Row(Modifier.padding(start = 16.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
-                        if (found != null) Action(Icons.Default.Download, "Download video", false) { browser.saveVideo(found); close() }
-                        if (browser.desktop) Action(Icons.Default.Code, "Inspect element", false) { browser.inspect(); close() }
+                        if (found != null) Action(Icons.Default.Download, "Download video", false) { browser.saveVideo(found) }
+                        if (browser.desktop) Action(Icons.Default.Code, "Inspect element", false) { browser.inspect() }
                     }
                 }
                 Sheet(shown, onClose = { close() }) {
@@ -221,22 +221,22 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                                 Action(Icons.Default.Settings, "Settings") { panel = Panel.Settings }
                                 Action(Icons.Default.Download, "Downloads") { panel = Panel.Downloads }
-                                Action(Icons.Default.Translate, "Translate") { browser.translate(); close() }
-                                Action(if (browser.adblock) Icons.Default.Shield else Icons.Default.GppBad, "Ad block") { browser.toggleAds(); close() }
+                                Action(Icons.Default.Translate, "Translate") { browser.translate() }
+                                Action(if (browser.adblock) Icons.Default.Shield else Icons.Default.GppBad, "Ad block") { browser.toggleAds() }
                                 Action(Icons.Default.FilterNone, "Tab (${browser.tabs.size})") { tab.snap(); panel = Panel.Tabs }
                             }
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                                Action(Icons.AutoMirrored.Filled.ArrowBack, "Back") { browser.back(); close() }
-                                Action(Icons.AutoMirrored.Filled.ArrowForward, "Forward") { browser.forward(); close() }
-                                Action(Icons.Default.Refresh, "Reload") { tab.web.reload(); close() }
-                                Action(Icons.Default.Home, "Home") { browser.goHome(); close() }
+                                Action(Icons.AutoMirrored.Filled.ArrowBack, "Back") { browser.back() }
+                                Action(Icons.AutoMirrored.Filled.ArrowForward, "Forward") { browser.forward() }
+                                Action(Icons.Default.Refresh, "Reload") { tab.web.reload() }
+                                Action(Icons.Default.Home, "Home") { browser.goHome() }
                                 Action(Icons.Default.Share, "Share") { share(); close() }
                             }
                         }
                         Panel.Settings -> SettingsList(browser, { panel = Panel.History }, { panel = Panel.Banned }) { browser.clearData(); close() }
                         Panel.History -> HistoryList(browser, { panel = Panel.Settings }) { go(it) }
                         Panel.Banned -> BannedList(browser) { panel = Panel.Settings }
-                        Panel.Tabs -> TabsPage(browser, { close() }) { close() }
+                        Panel.Tabs -> TabsPage(browser, { backPanel() }) { close() }
                         Panel.Downloads -> DownloadsPage(browser) { close() }
                         else -> {}
                     }

@@ -1,11 +1,21 @@
 package com.fourcollective.orbit
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -13,13 +23,13 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.URL
 
-private const val REPO = "4trays/Orbit-Browser"
+private const val REPO = ""
 
 @Composable
 fun AboutCard() {
     val context = LocalContext.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
-    var status by remember { mutableStateOf("Tap to check for updates") }
+    var status by remember { mutableStateOf("Update status not checked") }
     val scope = rememberCoroutineScope()
     fun check() {
         if (REPO.isEmpty()) {
@@ -38,12 +48,35 @@ fun AboutCard() {
             }
         }
     }
-    Surface({ check() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-        Column(Modifier.padding(16.dp), Arrangement.spacedBy(6.dp)) {
-            Text("About Us", style = MaterialTheme.typography.titleMedium)
-            Text("Orbit Browser $version")
-            Text("Updates: $status", style = MaterialTheme.typography.bodySmall)
-            Text("Developer: Luki · 4Collective", style = MaterialTheme.typography.bodySmall)
+    val green = Color(0xFF4ADE80)
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+            Box(
+                Modifier.size(72.dp).background(Brush.linearGradient(listOf(Color(0xFF22D3EE), Color(0xFF8B5CF6))), RoundedCornerShape(22.dp)),
+                Alignment.Center
+            ) {
+                Icon(Icons.Default.Public, null, Modifier.size(40.dp), Color.White)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Orbit Browser", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                Text("Version $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(
+                "4collective package",
+                Modifier.background(green.copy(alpha = 0.16f), CircleShape).border(1.dp, green, CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
+                color = green,
+                style = MaterialTheme.typography.labelMedium
+            )
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                Text("Developer", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("4trays", fontWeight = FontWeight.SemiBold)
+            }
+            Text(status, style = MaterialTheme.typography.bodySmall)
+            FilledTonalButton({ check() }, Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.SystemUpdate, null)
+                Text("  Check for updates")
+            }
         }
     }
 }
