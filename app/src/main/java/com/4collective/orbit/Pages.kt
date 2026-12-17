@@ -133,7 +133,7 @@ fun Page(title: String, onBack: () -> Unit, action: @Composable () -> Unit = {},
         Column(Modifier.systemBarsPadding().padding(horizontal = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") }
-                Text(title, Modifier.weight(1f).padding(12.dp), style = MaterialTheme.typography.titleLarge)
+                Text(title, Modifier.weight(1f).padding(12.dp), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 action()
             }
             content()

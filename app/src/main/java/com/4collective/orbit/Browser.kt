@@ -48,7 +48,6 @@ class Tab(val web: WebView, val view: SwipeRefreshLayout) {
     var opener: String? = null
     var parent: Tab? = null
     var guard: ScriptHandler? = null
-    var spoof: ScriptHandler? = null
     var pinned by mutableStateOf(false)
     var muted by mutableStateOf(false)
     var shot by mutableStateOf<ImageBitmap?>(null)
@@ -104,21 +103,6 @@ const bad=/slot|gacor|togel|judi|casino|bet\d|maxwin/i,hide=e=>e.style.setProper
 const seen=new WeakSet(),run=()=>document.querySelectorAll('a[href]').forEach(a=>{if(seen.has(a))return;if(a.firstElementChild)seen.add(a);const out=a.host&&a.host!==location.host,img=a.querySelector('img');if(out&&(bad.test(a.href)||img&&(/\.gif/i.test(img.src)||/sponsored|nofollow/.test(a.rel)||bad.test(img.alt))))hide(a);else if(out){const c=getComputedStyle(a),r=a.getBoundingClientRect();if(/fixed|absolute/.test(c.position)&&r.width*r.height>innerWidth*innerHeight/2)hide(a)}});
 let t=0;new MutationObserver(()=>{if(!t)t=setTimeout(()=>{t=0;run()},2000)}).observe(document.documentElement,{childList:true,subtree:true});run()})()"""
 
-data class Region(val name: String, val code: String, val lang: String, val lat: Double, val lon: Double)
-
-val regions = listOf(
-    Region("Lokasi asli", "", "", 0.0, 0.0),
-    Region("Indonesia (Jakarta)", "id", "id", -6.2, 106.816),
-    Region("Amerika Serikat", "us", "en", 40.713, -74.006),
-    Region("Inggris", "gb", "en", 51.507, -0.128),
-    Region("Jepang", "jp", "ja", 35.676, 139.65),
-    Region("Korea Selatan", "kr", "ko", 37.566, 126.978),
-    Region("Singapura", "sg", "en", 1.352, 103.82),
-    Region("Jerman", "de", "de", 52.52, 13.405),
-    Region("Rusia", "ru", "ru", 55.756, 37.617),
-    Region("Brasil", "br", "pt", -23.55, -46.633)
-)
-
 class Browser(private val context: Context) {
     val prefs = context.getSharedPreferences("orbit", Context.MODE_PRIVATE)
     val tabs = mutableStateListOf<Tab>()
@@ -148,38 +132,6 @@ class Browser(private val context: Context) {
     fun unban(host: String) {
         banned.remove(host)
         prefs.edit().putStringSet("banned", banned.toSet()).apply()
-    }
-
-    var region by mutableStateOf(prefs.getInt("region", 0))
-
-    private fun spoof(target: Tab) {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
-        target.spoof?.remove()
-        target.spoof = null
-        val r = regions[region]
-        if (r.code.isEmpty()) return
-        val script = "(()=>{const g=navigator.geolocation;if(!g)return;const p=()=>({coords:{latitude:${r.lat},longitude:${r.lon},accuracy:30,altitude:null,altitudeAccuracy:null,heading:null,speed:null},timestamp:Date.now()});g.getCurrentPosition=s=>setTimeout(()=>s(p()),50);g.watchPosition=s=>{setTimeout(()=>s(p()),50);return 1}})()"
-        target.spoof = WebViewCompat.addDocumentStartJavaScript(target.web, script, setOf("*"))
-    }
-
-    fun changeRegion(value: Int) {
-        region = value
-        prefs.edit().putInt("region", value).apply()
-        tabs.forEach { spoof(it) }
-        CookieManager.getInstance().setCookie("https://www.google.com", "UULE=; Max-Age=0; Domain=.google.com; Path=/")
-        tab.web.reload()
-        toast("Lokasi: ${regions[value].name}")
-    }
-
-    private fun localized(url: String): String {
-        val r = regions[region]
-        val host = Uri.parse(url).host.orEmpty()
-        return when {
-            r.code.isEmpty() || "?" !in url -> url
-            "google." in host -> "$url&gl=${r.code}&hl=${r.lang}"
-            host == "duckduckgo.com" -> "$url&kl=${if (r.code == "gb") "uk" else r.code}-${r.lang}"
-            else -> url
-        }
     }
 
     fun mute(target: Tab, value: Boolean) {
@@ -412,7 +364,7 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
         }
         if (isAddress(text) && isBanned(Uri.parse(toUrl(text, "")).host)) return toast("Situs ini diblokir")
         val search = engines.firstOrNull { it.second == homepage }?.third ?: engines[0].third
-        tab.web.loadUrl(localized(toUrl(text, search)))
+        tab.web.loadUrl(toUrl(text, search))
     }
 
     fun goHome() = tab.web.loadUrl(toUrl(homepage, engines[0].third))
@@ -514,7 +466,6 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
         apply(this)
         longPress(this)
         guard(tab)
-        spoof(tab)
         setDownloadListener { url, agent, disposition, mime, _ -> download(url, agent, disposition, mime) }
         webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {

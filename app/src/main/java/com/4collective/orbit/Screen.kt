@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
-private enum class Panel { None, Search, Nav, Tabs, Settings, History, Downloads, Banned, Protect }
+private enum class Panel { None, Search, Nav, Tabs, Settings, History, Downloads, Banned }
 
 @Composable
 fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
@@ -91,6 +91,11 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         if (android.os.Build.VERSION.SDK_INT >= 33) notify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    val storage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (android.os.Build.VERSION.SDK_INT < 29) storage.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    }
+
     LaunchedEffect(incoming) {
         if (incoming != null) {
             go(incoming)
@@ -113,7 +118,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         }
 
         val last = remember { arrayOf(Panel.Nav) }
-        if (panel != Panel.None && panel != Panel.Tabs && panel != Panel.Downloads && panel != Panel.Protect) last[0] = panel
+        if (panel != Panel.None && panel != Panel.Tabs && panel != Panel.Downloads) last[0] = panel
         val shown = last[0]
         val open = panel == shown
 
@@ -171,7 +176,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                 Action(Icons.Default.Settings, "Setelan") { panel = Panel.Settings }
                                 Action(Icons.Default.Download, "Unduhan") { panel = Panel.Downloads }
                                 Action(Icons.Default.Translate, "Terjemah") { browser.translate(); close() }
-                                Action(if (browser.adblock) Icons.Default.Shield else Icons.Default.GppBad, "Proteksi") { panel = Panel.Protect }
+                                Action(if (browser.adblock) Icons.Default.Shield else Icons.Default.GppBad, "Iklan") { browser.toggleAds(); close() }
                                 Action(Icons.Default.FilterNone, "Tab (${browser.tabs.size})") { tab.snap(); panel = Panel.Tabs }
                             }
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
@@ -193,9 +198,6 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
 
         AnimatedVisibility(panel == Panel.Tabs, enter = fadeIn() + scaleIn(initialScale = 0.92f), exit = fadeOut() + scaleOut(targetScale = 0.92f)) {
             TabsPage(browser) { close() }
-        }
-        AnimatedVisibility(panel == Panel.Protect, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
-            ProtectPage(browser) { close() }
         }
         AnimatedVisibility(panel == Panel.Downloads, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
             DownloadsPage { close() }

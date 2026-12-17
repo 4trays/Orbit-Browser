@@ -83,9 +83,6 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
                 HomePicker(browser)
                 OrbSettings(browser)
             }
-            Group("Lokasi") {
-                Choice("Negara", regions.map { it.name }, browser.region) { browser.changeRegion(it) }
-            }
             Group("Penjelajahan") {
                 Item(Icons.Default.DesktopWindows, Color(0xFF93C5FD), "Mode desktop", "Tampilkan situs versi komputer", { browser.toggle(!browser.desktop, browser.offline) }) {
                     Switch(browser.desktop, { browser.toggle(it, browser.offline) })

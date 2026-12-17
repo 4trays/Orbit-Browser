@@ -239,14 +239,18 @@ class DownloadService : Service() {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, job.name)
                 put(MediaStore.Downloads.MIME_TYPE, job.mime)
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
             }
             val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)!!
             contentResolver.openOutputStream(uri)!!.use { out -> source.inputStream().use { it.copyTo(out) } }
             source.delete()
             job.uri = uri.toString()
         } else {
-            val file = File(source.parentFile, "${job.id}-${job.name}")
-            check(source.renameTo(file)) { "Gagal menyimpan file" }
+            val folder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }
+            var file = File(folder, job.name)
+            if (file.exists()) file = File(folder, "${job.id}-${job.name}")
+            check(runCatching { source.copyTo(file) }.isSuccess) { "Izin penyimpanan ditolak" }
+            source.delete()
             val system = getSystemService(DownloadManager::class.java)
             @Suppress("DEPRECATION")
             val id = system.addCompletedDownload(job.name, job.name, false, job.mime, file.absolutePath, file.length(), false)

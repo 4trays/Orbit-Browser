@@ -46,8 +46,8 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit) 
     val haptic = LocalHapticFeedback.current
     val tap by rememberUpdatedState(onTap)
     val hold by rememberUpdatedState(onHold)
-    var x by remember { mutableStateOf(browser.prefs.getFloat("x", 0.5f)) }
-    var y by remember { mutableStateOf(browser.prefs.getFloat("y", 0.95f)) }
+    var x by remember { mutableStateOf(browser.prefs.getFloat("x", 1f)) }
+    var y by remember { mutableStateOf(browser.prefs.getFloat("y", 0.5f)) }
     val loading = progress < 100
     val spin = if (loading) {
         val value by rememberInfiniteTransition(label = "orb").animateFloat(

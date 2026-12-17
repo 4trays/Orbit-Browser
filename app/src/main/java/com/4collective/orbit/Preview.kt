@@ -11,6 +11,11 @@ import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,27 +44,38 @@ fun Preview(uri: Uri, name: String, type: String, onBack: () -> Unit) {
         }.onFailure { Toast.makeText(context, "File tidak bisa dibuka", Toast.LENGTH_SHORT).show() }
     }
     BackHandler(onBack = onBack)
-    Page(name, onBack, { IconButton({ external() }) { Icon(Icons.Default.OpenInNew, "Buka di aplikasi lain") } }) {
-        when {
-            mime.startsWith("image/") -> Picture(uri)
-            mime.startsWith("video/") || mime.startsWith("audio/") -> AndroidView(
-                factory = {
-                    VideoView(it).apply {
-                        setMediaController(MediaController(it).also { controller -> controller.setAnchorView(this) })
-                        setVideoURI(uri)
-                        start()
+    val media = mime.startsWith("image/") || mime.startsWith("video/")
+    Box(Modifier.fillMaxSize().background(if (media) Color.Black else MaterialTheme.colorScheme.background).pointerInput(Unit) {}) {
+        Box(Modifier.fillMaxSize().padding(top = if (media) 0.dp else 64.dp)) {
+            when {
+                mime.startsWith("image/") -> Picture(uri)
+                mime.startsWith("video/") || mime.startsWith("audio/") -> AndroidView(
+                    factory = {
+                        VideoView(it).apply {
+                            setMediaController(MediaController(it).also { controller -> controller.setAnchorView(this) })
+                            setVideoURI(uri)
+                            start()
+                        }
+                    },
+                    modifier = Modifier.align(Alignment.Center)
+                )
+                mime == "application/pdf" -> Pdf(uri)
+                mime.startsWith("text/") || mime == "application/json" -> {
+                    val text = remember(uri) {
+                        runCatching { context.contentResolver.openInputStream(uri)!!.bufferedReader().use { reader -> CharArray(100000).let { String(it, 0, reader.read(it).coerceAtLeast(0)) } } }.getOrDefault("Gagal membaca file")
                     }
-                },
-                modifier = Modifier.fillMaxSize()
-            )
-            mime == "application/pdf" -> Pdf(uri)
-            mime.startsWith("text/") || mime == "application/json" -> {
-                val text = remember(uri) {
-                    runCatching { context.contentResolver.openInputStream(uri)!!.bufferedReader().use { reader -> CharArray(100000).let { String(it, 0, reader.read(it).coerceAtLeast(0)) } } }.getOrDefault("Gagal membaca file")
+                    Text(text, Modifier.verticalScroll(rememberScrollState()))
                 }
-                Text(text, Modifier.verticalScroll(rememberScrollState()))
+                else -> Button({ external() }) { Text("Buka di aplikasi lain") }
             }
-            else -> Button({ external() }) { Text("Buka di aplikasi lain") }
+        }
+        Row(
+            Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).displayCutoutPadding(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali", tint = Color.White) }
+            Text(name, Modifier.weight(1f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconButton({ external() }) { Icon(Icons.Default.OpenInNew, "Buka di aplikasi lain", tint = Color.White) }
         }
     }
 }
