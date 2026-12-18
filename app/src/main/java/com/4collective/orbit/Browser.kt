@@ -115,6 +115,8 @@ class Browser(private val context: Context) {
     var adblock by mutableStateOf(prefs.getBoolean("adblock", true))
     var shape by mutableStateOf(prefs.getInt("shape", 6))
     var loader by mutableStateOf(prefs.getInt("loader", 0))
+    var orbX by mutableStateOf(prefs.getFloat("x", 1f))
+    var orbY by mutableStateOf(prefs.getFloat("y", 0.5f))
     var orbSize by mutableStateOf(prefs.getInt("size", 68))
     var media by mutableStateOf<Media?>(null)
     var preview by mutableStateOf<Job?>(null)
@@ -335,7 +337,7 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
         saveSearches()
     }
 
-    private fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    private fun toast(text: String) = Notice.show(text)
 
     fun removeVisit(visit: Visit) {
         history.remove(visit)

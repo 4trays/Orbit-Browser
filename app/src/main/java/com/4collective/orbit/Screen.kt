@@ -126,7 +126,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         if (now - pressed < 2000) (context as android.app.Activity).finish()
         else {
             pressed = now
-            android.widget.Toast.makeText(context, "Press back again to exit", android.widget.Toast.LENGTH_SHORT).show()
+            Notice.show("Press back again to exit")
         }
     }
 
@@ -275,6 +275,8 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                 }
             )
         }
+
+        NoticeHost(browser)
 
         AnimatedVisibility(panel == Panel.None, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
             Orb(browser, tab.progress, onTap = { panel = Panel.Search }, onHold = { browser.findVideo(); panel = Panel.Nav })

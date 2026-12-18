@@ -49,6 +49,10 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit) 
     var x by remember { mutableStateOf(browser.prefs.getFloat("x", 1f)) }
     var y by remember { mutableStateOf(browser.prefs.getFloat("y", 0.5f)) }
     val loading = progress < 100
+    SideEffect {
+        browser.orbX = x
+        browser.orbY = y
+    }
     val spin = if (loading) {
         val value by rememberInfiniteTransition(label = "orb").animateFloat(
             0f, 360f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "spin"

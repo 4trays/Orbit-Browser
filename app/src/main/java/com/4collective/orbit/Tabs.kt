@@ -1,7 +1,19 @@
 package com.fourcollective.orbit
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.graphics.TransformOrigin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
@@ -31,6 +43,12 @@ private fun tint(group: String) = colors[(group.hashCode() and 0x7FFFFFFF) % col
 @Composable
 fun TabsPage(browser: Browser, onExit: () -> Unit, onBack: () -> Unit) {
     var opened by remember { mutableStateOf("") }
+    var shownGroup by remember { mutableStateOf("") }
+    if (opened.isNotEmpty()) shownGroup = opened
+    var origin by remember { mutableStateOf(TransformOrigin.Center) }
+    var container by remember { mutableStateOf(Rect.Zero) }
+    var selected by remember { mutableStateOf<Tab?>(null) }
+    val scope = rememberCoroutineScope()
     val bounds = remember { mutableMapOf<Any, Rect>() }
     var dragged by remember { mutableStateOf<Tab?>(null) }
     var shift by remember { mutableStateOf(Offset.Zero) }
@@ -40,6 +58,15 @@ fun TabsPage(browser: Browser, onExit: () -> Unit, onBack: () -> Unit) {
     BackHandler(enabled = opened.isNotEmpty()) { opened = "" }
 
     fun fresh() = generateSequence(1) { it + 1 }.map { "Group $it" }.first { it !in groups }
+
+    fun pick(tab: Tab) {
+        scope.launch {
+            selected = tab
+            delay(200)
+            browser.index = browser.tabs.indexOf(tab)
+            onBack()
+        }
+    }
 
     fun drop() {
         val item = dragged
@@ -53,56 +80,94 @@ fun TabsPage(browser: Browser, onExit: () -> Unit, onBack: () -> Unit) {
         shift = Offset.Zero
     }
 
-    val entries: List<Any> = if (opened.isNotEmpty()) browser.tabs.filter { it.group == opened }
-    else (groups + browser.tabs.filter { it.group.isEmpty() }).sortedByDescending { entry ->
+    val entries: List<Any> = (groups + browser.tabs.filter { it.group.isEmpty() }).sortedByDescending { entry ->
         if (entry is Tab) entry.pinned else browser.tabs.any { it.group == entry && it.pinned }
     }
 
-    Page(opened.ifEmpty { "${browser.tabs.size} tab" }, { if (opened.isEmpty()) onExit() else opened = "" }, {
-        FilledTonalButton({
-            val tab = browser.newTab()
-            tab.group = opened
+    Box(Modifier.fillMaxSize().onGloballyPositioned { container = it.boundsInRoot() }) {
+        Page("${browser.tabs.size} tabs", onExit, {
+            FilledTonalButton({ browser.newTab(); onBack() }) {
+                Icon(Icons.Default.AddToPhotos, null)
+                Text("  New tab")
+            }
         }) {
-            Icon(Icons.Default.AddToPhotos, null)
-            Text("  New tab")
-        }
-    }) {
-        LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(entries) { entry ->
-                DisposableEffect(entry) { onDispose { bounds.remove(entry) } }
-                Box(
-                    Modifier
-                        .zIndex(if (dragged == entry) 1f else 0f)
-                        .onGloballyPositioned { bounds[entry] = it.boundsInRoot() }
-                        .graphicsLayer {
-                            if (dragged == entry) {
-                                translationX = shift.x
-                                translationY = shift.y
-                                alpha = 0.85f
+            LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(entries, key = { if (it is Tab) System.identityHashCode(it) else it }) { entry ->
+                    DisposableEffect(entry) { onDispose { bounds.remove(entry) } }
+                    Box(
+                        Modifier
+                            .animateItem()
+                            .zIndex(if (dragged == entry) 1f else 0f)
+                            .onGloballyPositioned { bounds[entry] = it.boundsInRoot() }
+                            .graphicsLayer {
+                                if (dragged == entry) {
+                                    translationX = shift.x
+                                    translationY = shift.y
+                                    alpha = 0.85f
+                                }
                             }
+                            .pointerInput(entry) {
+                                if (entry is Tab) detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        dragged = entry
+                                        finger = (bounds[entry]?.topLeft ?: Offset.Zero) + it
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        shift += amount
+                                        finger += amount
+                                    },
+                                    onDragEnd = { drop() },
+                                    onDragCancel = { dragged = null; shift = Offset.Zero }
+                                )
+                            }
+                    ) {
+                        if (entry is Tab) TabCard(browser, entry, groups, { fresh() }, selected) { pick(entry) }
+                        else GroupCard(browser, entry as String) {
+                            bounds[entry]?.let { origin = TransformOrigin((it.center.x - container.left) / container.width, (it.center.y - container.top) / container.height) }
+                            opened = entry
                         }
-                        .pointerInput(entry) {
-                            if (entry is Tab) detectDragGesturesAfterLongPress(
-                                onDragStart = {
-                                    dragged = entry
-                                    finger = (bounds[entry]?.topLeft ?: Offset.Zero) + it
-                                },
-                                onDrag = { change, amount ->
-                                    change.consume()
-                                    shift += amount
-                                    finger += amount
-                                },
-                                onDragEnd = { drop() },
-                                onDragCancel = { dragged = null; shift = Offset.Zero }
-                            )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            opened.isNotEmpty(),
+            enter = fadeIn(tween(200)) + scaleIn(tween(320, easing = FastOutSlowInEasing), 0.3f, origin),
+            exit = fadeOut(tween(180)) + scaleOut(tween(260, easing = FastOutSlowInEasing), 0.3f, origin)
+        ) {
+            val members = browser.tabs.filter { it.group == shownGroup }
+            var menu by remember { mutableStateOf(false) }
+            Surface(Modifier.fillMaxSize().padding(top = 8.dp), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 12.dp) {
+                Column(Modifier.padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton({ opened = "" }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                        Box(Modifier.size(12.dp).background(tint(shownGroup), CircleShape))
+                        Text("${members.size} tabs", Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.titleMedium)
+                        IconButton({ val tab = browser.newTab(); tab.group = shownGroup; onBack() }) { Icon(Icons.Default.Add, "New tab in group") }
+                        Box {
+                            IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Menu") }
+                            DropdownMenu(menu, { menu = false }) { GroupOptions(browser, members) { menu = false } }
                         }
-                ) {
-                    if (entry is Tab) TabCard(browser, entry, groups, { fresh() }, onBack)
-                    else GroupCard(browser, entry as String) { opened = entry }
+                    }
+                    LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(members, key = { System.identityHashCode(it) }) { TabCard(browser, it, groups, { fresh() }, selected) { pick(it) } }
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun GroupOptions(browser: Browser, members: List<Tab>, done: () -> Unit) {
+    val pinned = members.any { it.pinned }
+    val muted = members.isNotEmpty() && members.all { it.muted }
+    Option(if (pinned) "Unpin group" else "Pin group") { members.forEach { it.pinned = !pinned }; done() }
+    Option(if (muted) "Unmute group" else "Mute group") { members.forEach { browser.mute(it, !muted) }; done() }
+    Option("Copy all URLs") { browser.copy(members.joinToString("\n") { it.url }); done() }
+    Option("Ungroup") { members.forEach { it.group = "" }; done() }
 }
 
 @Composable
@@ -136,10 +201,12 @@ private fun Shot(tab: Tab, modifier: Modifier) {
 }
 
 @Composable
-private fun TabCard(browser: Browser, item: Tab, groups: List<String>, fresh: () -> String, onBack: () -> Unit) {
-    Frame(
+private fun TabCard(browser: Browser, item: Tab, groups: List<String>, fresh: () -> String, selected: Tab?, onPick: () -> Unit) {
+    val scale by animateFloatAsState(if (selected == item) 1.07f else 1f, tween(200), label = "scale")
+    val fade by animateFloatAsState(if (selected != null && selected != item) 0.3f else 1f, tween(200), label = "fade")
+    Box(Modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = fade }) { Frame(
         item.title.ifBlank { "New tab" }, if (item == browser.tab) MaterialTheme.colorScheme.primary else null, item.pinned, item.muted,
-        onClick = { browser.index = browser.tabs.indexOf(item); onBack() },
+        onClick = onPick,
         onClose = { browser.close(item) },
         menu = { done ->
             Option("Copy URL") { browser.copy(item.url); done() }
@@ -149,7 +216,7 @@ private fun TabCard(browser: Browser, item: Tab, groups: List<String>, fresh: ()
             Option("New group") { item.group = fresh(); done() }
             if (item.group.isNotEmpty()) Option("Remove from group") { item.group = ""; done() }
         }
-    ) { Shot(item, Modifier.fillMaxSize()) }
+    ) { Shot(item, Modifier.fillMaxSize()) } }
 }
 
 @Composable
@@ -161,12 +228,7 @@ private fun GroupCard(browser: Browser, group: String, onOpen: () -> Unit) {
         "$group · ${members.size}", tint(group), pinned, muted,
         onClick = onOpen,
         onClose = { members.forEach { browser.close(it) } },
-        menu = { done ->
-            Option(if (pinned) "Unpin group" else "Pin group") { members.forEach { it.pinned = !pinned }; done() }
-            Option(if (muted) "Unmute group" else "Mute group") { members.forEach { browser.mute(it, !muted) }; done() }
-            Option("Copy all URLs") { browser.copy(members.joinToString("\n") { it.url }); done() }
-            Option("Ungroup") { members.forEach { it.group = "" }; done() }
-        }
+        menu = { done -> GroupOptions(browser, members, done) }
     ) {
         Column(Modifier.padding(4.dp), Arrangement.spacedBy(4.dp)) {
             for (row in 0..1) Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
