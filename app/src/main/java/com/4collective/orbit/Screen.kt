@@ -134,6 +134,13 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         if (panel != Panel.None) backPanel() else browser.back()
     }
 
+    LaunchedEffect(Unit) {
+        while (true) {
+            Updates.check(context)
+            delay(30 * 60 * 1000L)
+        }
+    }
+
     val root = LocalView.current
     LaunchedEffect(panel) {
         if (panel != Panel.None) {

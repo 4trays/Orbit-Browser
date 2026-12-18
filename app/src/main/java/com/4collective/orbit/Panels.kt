@@ -6,7 +6,14 @@ import android.os.StatFs
 import android.net.Uri
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -133,6 +140,7 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
                 }
             }
             Group("Appearance") {
+                ThemePicker(browser)
                 OrbSettings(browser)
                 Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -200,6 +208,45 @@ fun BannedList(browser: Browser, onBack: () -> Unit) {
         items(browser.banned.toList()) { host ->
             Item(Icons.Default.Block, Color(0xFFFCA5A5), host, "Includes all subdomains", {}) {
                 TextButton({ browser.unban(host) }) { Text("Unblock") }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ThemePicker(browser: Browser) {
+    val pager = rememberPagerState { 4 }
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Column(Modifier.padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Theme", Modifier.align(Alignment.Start).padding(start = 16.dp, bottom = 10.dp), style = MaterialTheme.typography.labelLarge)
+            HorizontalPager(pager) { page ->
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+                    for (i in page * 4 until page * 4 + 4) {
+                        val palette = palettes[i]
+                        val selected = ThemeState.index == i
+                        Canvas(
+                            Modifier.size(64.dp)
+                                .clip(CircleShape)
+                                .border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                .clickable {
+                                    ThemeState.index = i
+                                    browser.prefs.edit().putInt("theme", i).apply()
+                                }
+                        ) {
+                            drawRect(palette.primary, size = Size(size.width, size.height / 2))
+                            drawRect(palette.secondary, Offset(0f, size.height / 2), Size(size.width / 2, size.height / 2))
+                            drawRect(palette.tertiary, Offset(size.width / 2, size.height / 2), Size(size.width / 2, size.height / 2))
+                            drawLine(Color.Black, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 3f)
+                            drawLine(Color.Black, Offset(size.width / 2, size.height / 2), Offset(size.width / 2, size.height), 3f)
+                        }
+                    }
+                }
+            }
+            Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
+                repeat(4) {
+                    Box(Modifier.size(8.dp).background(if (pager.currentPage == it) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline, CircleShape))
+                }
             }
         }
     }

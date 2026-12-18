@@ -23,30 +23,37 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.URL
 
-private const val REPO = "4trays/Orbit-Browser"
+private const val REPO = "4trays/Orbit"
+
+object Updates {
+    var status by mutableStateOf("Update status not checked")
+    private var notified = ""
+
+    suspend fun check(context: android.content.Context) {
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+        val latest = withContext(Dispatchers.IO) {
+            runCatching { JSONObject(URL("https://api.github.com/repos/$REPO/releases/latest").readText()).getString("tag_name").removePrefix("v") }.getOrNull()
+        }
+        status = when (latest) {
+            null -> "Unable to check for updates"
+            version -> "You are using the latest version"
+            else -> "Version $latest is available"
+        }
+        if (latest != null && latest != version && notified != latest) {
+            notified = latest
+            android.widget.Toast.makeText(context, status, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+}
 
 @Composable
 fun AboutCard() {
     val context = LocalContext.current
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
-    var status by remember { mutableStateOf("Update status not checked") }
     val scope = rememberCoroutineScope()
     fun check() {
-        if (REPO.isEmpty()) {
-            status = "Update source is not configured"
-            return
-        }
-        status = "Checking..."
-        scope.launch {
-            val latest = withContext(Dispatchers.IO) {
-                runCatching { JSONObject(URL("https://api.github.com/repos/$REPO/releases/latest").readText()).getString("tag_name").removePrefix("v") }.getOrNull()
-            }
-            status = when (latest) {
-                null -> "Unable to check for updates"
-                version -> "You are using the latest version"
-                else -> "Version $latest is available"
-            }
-        }
+        Updates.status = "Checking..."
+        scope.launch { Updates.check(context) }
     }
     val green = Color(0xFF4ADE80)
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
@@ -72,7 +79,7 @@ fun AboutCard() {
                 Text("Developer", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("4trays", fontWeight = FontWeight.SemiBold)
             }
-            Text(status, style = MaterialTheme.typography.bodySmall)
+            Text(Updates.status, style = MaterialTheme.typography.bodySmall)
             FilledTonalButton({ check() }, Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.SystemUpdate, null)
                 Text("  Check for updates")

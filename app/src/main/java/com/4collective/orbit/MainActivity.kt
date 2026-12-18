@@ -21,6 +21,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         incoming = intent?.dataString
+        ThemeState.index = getSharedPreferences("orbit", MODE_PRIVATE).getInt("theme", 0)
         setContent {
             OrbitTheme {
                 BrowserScreen(incoming) { incoming = null }
