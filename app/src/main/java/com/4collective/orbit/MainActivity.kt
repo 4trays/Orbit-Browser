@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         away = System.currentTimeMillis()
+        Browser.current?.saveTabs()
         android.webkit.CookieManager.getInstance().flush()
     }
 

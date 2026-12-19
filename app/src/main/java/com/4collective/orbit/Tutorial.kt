@@ -33,10 +33,10 @@ private val steps = listOf(
     Step("Tap the orb", "Tap the orb once to open the search bar. Try it now."),
     Step("Hold the orb", "Press and hold the orb to open the navigation card. Try it now."),
     Step("Open your tabs", "Tap the tabs button in the navigation card."),
-    Step("Tab groups", "Tabs can be grouped: hold a tab and drop it on another one. We created a demo group with YouTube, Pinterest and Facebook for the next step.", true),
+    Step("Tab groups", "Tabs can be grouped: hold a tab and drop it on another one. Grouped tabs keep playing in the background.", true),
     Step("Slide up", "Slide the orb up to open the next page of the group."),
     Step("Slide down", "Now slide the orb down to go back to the previous page."),
-    Step("You are ready", "The demo group will be removed. Enjoy Orbit Browser.", true)
+    Step("You are ready", "Enjoy Orbit Browser.", true)
 )
 
 @Composable
@@ -83,27 +83,32 @@ fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: 
 
     Box(Modifier.fillMaxSize()) {
         Canvas(Modifier.fillMaxSize()) {
-            val orbRect = browser.orbRect
-            if (orbRect == Rect.Zero || panelOpen || step == 2 || step == 3 || step == 6) {
-                drawRect(Color.Black.copy(alpha = if (panelOpen) 0.25f else 0.6f))
+            val target = when {
+                step == 2 && navOpen -> browser.tabRect
+                step == 3 || step == 6 || panelOpen -> Rect.Zero
+                else -> browser.orbRect
+            }
+            if (target == Rect.Zero) {
+                drawRect(Color.Black.copy(alpha = if (panelOpen) 0.3f else 0.6f))
                 return@Canvas
             }
-            val orb = orbRect.center
-            val radius = orbRect.width / 2
+            val center = target.center
+            val radius = target.width / 2
             val hole = Path().apply {
                 addRect(Rect(Offset.Zero, size))
-                addOval(Rect(orb, radius * 1.25f))
+                addOval(Rect(center, radius * 1.25f))
                 fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
             }
             drawPath(hole, Color.Black.copy(alpha = 0.6f))
-            drawCircle(white, radius * 1.25f, orb, style = Stroke(3f))
-            drawCircle(white.copy(alpha = 1f - pulse), radius * (1.25f + 0.45f * pulse), orb, style = Stroke(4f))
-            if (step == 1) drawArc(white, -90f, 360f * pulse, false, Offset(orb.x - radius * 1.45f, orb.y - radius * 1.45f), Size(radius * 2.9f, radius * 2.9f), style = Stroke(6f, cap = StrokeCap.Round))
+            drawCircle(white, radius * 1.25f, center, style = Stroke(3f))
+            drawCircle(white.copy(alpha = 1f - pulse), radius * (1.25f + 0.45f * pulse), center, style = Stroke(4f))
+            if (step == 1) drawArc(white, -90f, 360f * pulse, false, Offset(center.x - radius * 1.45f, center.y - radius * 1.45f), Size(radius * 2.9f, radius * 2.9f), style = Stroke(6f, cap = StrokeCap.Round))
             if (step < 4) {
-                val start = Offset(card.right - 70.dp.toPx(), card.bottom + 6.dp.toPx())
-                val end = Offset(orb.x - radius * 1.5f, orb.y)
-                val first = Offset(start.x, end.y)
-                val second = Offset(end.x - 90.dp.toPx(), end.y)
+                val down = step == 2
+                val start = Offset(if (down) card.left + 70.dp.toPx() else card.right - 70.dp.toPx(), card.bottom + 6.dp.toPx())
+                val end = if (down) Offset(center.x, center.y - radius * 1.5f) else Offset(center.x - radius * 1.5f, center.y)
+                val first = if (down) Offset(start.x, start.y + 120.dp.toPx()) else Offset(start.x, end.y)
+                val second = if (down) Offset(end.x, end.y - 120.dp.toPx()) else Offset(end.x - 90.dp.toPx(), end.y)
                 val path = Path().apply {
                     moveTo(start.x, start.y)
                     cubicTo(first.x, first.y, second.x, second.y, end.x, end.y)
@@ -112,12 +117,14 @@ fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: 
                 val angle = atan2(end.y - second.y, end.x - second.x)
                 for (side in listOf(-0.5f, 0.5f)) drawLine(white, end, Offset(end.x - 30f * cos(angle + side), end.y - 30f * sin(angle + side)), 5f, StrokeCap.Round)
             } else {
+                val active = if (step == 4) -1 else 1
                 for (direction in listOf(-1, 1)) {
-                    val gap = radius * 1.8f + 18.dp.toPx() * pulse * (if (direction == (if (step == 4) -1 else 1)) 1f else 0.2f)
-                    val tip = Offset(orb.x, orb.y + direction * gap)
-                    val alpha = if (direction == (if (step == 4) -1 else 1)) 1f - pulse * 0.6f else 0.25f
-                    drawLine(white.copy(alpha = alpha), tip, Offset(tip.x - 16.dp.toPx(), tip.y - direction * -12.dp.toPx()), 6f, StrokeCap.Round)
-                    drawLine(white.copy(alpha = alpha), tip, Offset(tip.x + 16.dp.toPx(), tip.y - direction * -12.dp.toPx()), 6f, StrokeCap.Round)
+                    val on = direction == active
+                    val gap = radius * 1.8f + if (on) 18.dp.toPx() * pulse else 0f
+                    val tip = Offset(center.x, center.y + direction * gap)
+                    val alpha = if (on) 1f - pulse * 0.6f else 0.25f
+                    drawLine(white.copy(alpha = alpha), tip, Offset(tip.x - 16.dp.toPx(), tip.y + direction * 12.dp.toPx()), 6f, StrokeCap.Round)
+                    drawLine(white.copy(alpha = alpha), tip, Offset(tip.x + 16.dp.toPx(), tip.y + direction * 12.dp.toPx()), 6f, StrokeCap.Round)
                 }
             }
         }

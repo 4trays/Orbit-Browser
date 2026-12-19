@@ -7,6 +7,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -263,7 +265,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                 Action(Icons.Default.Download, "Downloads") { panel = Panel.Downloads }
                                 Action(Icons.Default.Translate, "Translate") { browser.translate() }
                                 Action(if (browser.adblock) Icons.Default.Shield else Icons.Default.GppBad, "Ad block") { browser.toggleAds() }
-                                Action(Icons.Default.FilterNone, "Tab (${browser.tabs.size})") { tab.snap(); panel = Panel.Tabs }
+                                Action(Icons.Default.FilterNone, "Tab (${browser.tabs.size})", true, { browser.tabRect = it }) { tab.snap(); panel = Panel.Tabs }
                             }
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                                 Action(Icons.AutoMirrored.Filled.ArrowBack, "Back") { browser.back() }
@@ -375,9 +377,12 @@ private fun Sheet(panel: Panel, onClose: () -> Unit, content: @Composable Column
 }
 
 @Composable
-private fun Action(icon: ImageVector, label: String, named: Boolean = true, onClick: () -> Unit) {
+private fun Action(icon: ImageVector, label: String, named: Boolean = true, onPlaced: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(52.dp)) {
+        FilledTonalIconButton(
+            onClick = onClick,
+            modifier = Modifier.size(52.dp).then(if (onPlaced != null) Modifier.onGloballyPositioned { onPlaced(it.boundsInRoot()) } else Modifier)
+        ) {
             Icon(icon, contentDescription = label)
         }
         if (named) Text(label, Modifier.width(64.dp), fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center)

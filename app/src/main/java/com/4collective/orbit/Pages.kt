@@ -163,14 +163,7 @@ fun DownloadsPage(browser: Browser, onBack: () -> Unit) {
 private fun DownloadRow(job: Job, onOpen: () -> Unit) {
     val context = LocalContext.current
     val running = job.state == State.RUNNING
-    val size = Formatter.formatFileSize(context, job.done)
-    val percent = if (job.percent >= 0) " · ${job.percent}%" else ""
-    val status = when (job.state) {
-        State.RUNNING -> "Downloading $size$percent"
-        State.PAUSED -> "Paused $size$percent"
-        State.FAILED -> job.error.ifEmpty { "Failed" }
-        State.DONE -> size
-    }
+    val status = job.status(context)
     val icon = when {
         job.mime.startsWith("video") || job.stream -> Icons.Default.Movie
         job.mime.startsWith("image") -> Icons.Default.Image

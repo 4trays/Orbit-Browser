@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.Uri
+import android.text.format.Formatter
 import android.os.*
 import android.provider.MediaStore
 import android.webkit.CookieManager
@@ -29,6 +30,20 @@ class Job(val id: Int, val link: String, val agent: String, val page: String, na
     var part by mutableStateOf(0)
     var parts by mutableStateOf(0)
     var uri = ""
+    var speed by mutableStateOf(0L)
+    var safe = 0L
+
+    fun status(context: android.content.Context): String {
+        val doneText = Formatter.formatFileSize(context, done)
+        val size = if (total > 0) "$doneText / ${Formatter.formatFileSize(context, total)}" else doneText
+        val rate = if (state == State.RUNNING && speed > 0) " · ${Formatter.formatFileSize(context, speed)}/s" else ""
+        return when (state) {
+            State.RUNNING -> "$size$rate"
+            State.PAUSED -> "Paused · $size"
+            State.FAILED -> error.ifEmpty { "Failed" }
+            State.DONE -> Formatter.formatFileSize(context, total)
+        }
+    }
     var error by mutableStateOf("")
     @Volatile var run = 0
     val stream get() = link.substringBefore('?').endsWith(".m3u8")
@@ -52,6 +67,7 @@ object Downloads {
                     total = o.getLong("total")
                     part = o.getInt("part")
                     parts = o.getInt("parts")
+                    safe = o.optLong("safe")
                     uri = o.getString("uri")
                 })
             }
@@ -62,7 +78,7 @@ object Downloads {
         val array = JSONArray()
         jobs.forEach {
             array.put(JSONObject().put("id", it.id).put("link", it.link).put("agent", it.agent).put("page", it.page).put("name", it.name).put("mime", it.mime)
-                .put("state", it.state.name).put("done", it.done).put("total", it.total).put("part", it.part).put("parts", it.parts).put("uri", it.uri))
+                .put("state", it.state.name).put("done", it.done).put("total", it.total).put("part", it.part).put("parts", it.parts).put("safe", it.safe).put("uri", it.uri))
         }
         context.getSharedPreferences("orbit", 0).edit().putString("jobs", array.toString()).apply()
     }
@@ -76,52 +92,66 @@ class DownloadService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         manager.createNotificationChannel(NotificationChannel("dl", "Downloads", NotificationManager.IMPORTANCE_LOW))
-        val summary = builder().setContentTitle("Orbit is downloading").build()
-        if (Build.VERSION.SDK_INT >= 29) startForeground(1, summary, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(1, summary)
         Downloads.load(this)
         val id = intent?.getIntExtra("id", 0) ?: 0
         val job = Downloads.jobs.firstOrNull { it.id == id }
+        foreground(job?.id ?: 1, job?.let { note(it) } ?: builder().setContentTitle("Orbit").build())
+        var cancelled = 0
         if (job != null) when (intent?.action) {
             "pause" -> {
                 job.run++
                 job.state = State.PAUSED
-                show(job)
+                job.speed = 0
             }
             "resume" -> begin(job)
-            "cancel" -> cancel(job)
-        } else manager.cancel(id)
+            "cancel" -> {
+                cancel(job)
+                cancelled = job.id
+            }
+        }
         Downloads.save(this)
-        settle()
+        promote()
+        if (job == null) manager.cancel(1)
+        if (cancelled != 0) manager.cancel(cancelled) else if (job != null) show(job)
         return START_NOT_STICKY
+    }
+
+    private fun foreground(key: Int, notification: Notification) {
+        if (Build.VERSION.SDK_INT >= 29) startForeground(key, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(key, notification)
+    }
+
+    private fun promote() {
+        val running = Downloads.jobs.firstOrNull { it.state == State.RUNNING }
+        if (running != null) foreground(running.id, note(running))
+        else {
+            stopForeground(STOP_FOREGROUND_DETACH)
+            stopSelf()
+        }
     }
 
     private fun builder() = Notification.Builder(this, "dl").setSmallIcon(android.R.drawable.stat_sys_download).setOnlyAlertOnce(true)
 
-    private fun action(job: Job, name: String, label: String) = Notification.Action.Builder(
-        null, label,
+    private fun action(job: Job, name: String, label: String, icon: Int) = Notification.Action.Builder(
+        android.graphics.drawable.Icon.createWithResource(this, icon), label,
         PendingIntent.getForegroundService(this, job.id * 31 + name.hashCode(), intent(this, name, job.id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     ).build()
 
-    private fun show(job: Job) {
+    private fun note(job: Job): Notification {
         val running = job.state == State.RUNNING
-        val note = builder().setContentTitle(job.name)
-        if (job.state == State.DONE) note.setSmallIcon(android.R.drawable.stat_sys_download_done).setContentText("Download complete")
+        val builder = builder().setContentTitle(job.name).setContentText(job.status(this)).setShowWhen(false)
+        if (job.state == State.DONE) builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
         else {
-            note.setContentText(if (running) "Downloading" else if (job.state == State.PAUSED) "Paused" else job.error)
-            note.setOngoing(running)
-            if (job.state != State.FAILED) note.setProgress(100, job.percent.coerceAtLeast(0), running && job.percent < 0)
-            note.addAction(if (running) action(job, "pause", "Pause") else action(job, "resume", "Resume"))
-            note.addAction(action(job, "cancel", "Cancel"))
+            builder.setOngoing(running)
+            if (job.state != State.FAILED) builder.setProgress(100, job.percent.coerceAtLeast(0), running && job.percent < 0)
+            builder.addAction(if (running) action(job, "pause", "Pause", android.R.drawable.ic_media_pause) else action(job, "resume", "Resume", android.R.drawable.ic_media_play))
+            builder.addAction(action(job, "cancel", "Cancel", android.R.drawable.ic_menu_close_clear_cancel))
         }
-        manager.notify(job.id, note.build())
+        return builder.build()
     }
 
-    private fun settle() {
-        if (Downloads.jobs.none { it.state == State.RUNNING }) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-        }
-    }
+    private fun show(job: Job) = manager.notify(job.id, note(job))
+
+    private fun settle() = promote()
 
     private fun temp(job: Job) = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), ".part-${job.id}")
 
@@ -169,14 +199,18 @@ class DownloadService : Service() {
     private fun copy(job: Job, run: Int, connection: HttpURLConnection, file: RandomAccessFile) {
         val buffer = ByteArray(65536)
         var last = 0L
+        var lastBytes = file.filePointer
         connection.inputStream.use { input ->
             while (run == job.run) {
                 val count = input.read(buffer)
                 if (count < 0) break
                 file.write(buffer, 0, count)
-                if (!job.stream) job.done = file.filePointer
+                job.done = file.filePointer
                 if (System.currentTimeMillis() - last > 700) {
-                    last = System.currentTimeMillis()
+                    val now = System.currentTimeMillis()
+                    if (last > 0) job.speed = (file.filePointer - lastBytes) * 1000 / (now - last).coerceAtLeast(1)
+                    lastBytes = file.filePointer
+                    last = now
                     main.post { if (run == job.run) show(job) }
                 }
             }
@@ -216,15 +250,17 @@ class DownloadService : Service() {
         job.mime = if (init != null) "video/mp4" else "video/mp2t"
         job.name = job.name.substringBeforeLast('.') + if (init != null) ".mp4" else ".ts"
         RandomAccessFile(temp(job), "rw").use { file ->
-            file.setLength(job.done)
-            file.seek(job.done)
+            file.setLength(job.safe)
+            file.seek(job.safe)
+            job.done = job.safe
             while (job.part < list.size && run == job.run) {
                 val connection = connect(job, URL(url, list[job.part]))
                 check(connection.responseCode in 200..299) { "Server refused (${connection.responseCode})" }
                 copy(job, run, connection, file)
                 if (run == job.run) {
-                    job.done = file.filePointer
+                    job.safe = file.filePointer
                     job.part++
+                    job.total = job.safe / job.part * job.parts
                 }
             }
         }

@@ -97,7 +97,7 @@ data class Media(val url: String, val video: Boolean, val frame: String)
 
 private val adHosts = listOf("doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com", "google-analytics.com", "googletagservices.com", "adnxs.com", "adsrvr.org", "criteo.com", "criteo.net", "taboola.com", "outbrain.com", "popads.net", "popcash.net", "propellerads.com", "onclickads.net", "adsterra.com", "exoclick.com", "mgid.com", "pubmatic.com", "rubiconproject.com", "openx.net", "amazon-adsystem.com", "an.yandex.ru", "scorecardresearch.com", "adform.net", "smartadserver.com", "unityads.unity3d.com", "applovin.com", "hilltopads.net")
 
-private const val GUARD = """(()=>{if(window!==top){const open=window.open;window.open=function(u,...a){try{const t=new URL(u||'about:blank',location.href);if(t.host===location.host||/account|auth|login|oauth|pay/i.test(t.href))return open.call(window,u,...a)}catch(_){}return{closed:false,focus(){},blur(){},close(){},location:{}}}}
+private const val GUARD = """(()=>{if(window!==top){const open=window.open;window.open=function(u,...a){try{const t=new URL(u||'about:blank',location.href);if(t.host===location.host||/^(accounts\.google\.com|appleid\.apple\.com|login\.microsoftonline\.com|www\.facebook\.com|m\.facebook\.com|github\.com)$/.test(t.host))return open.call(window,u,...a)}catch(_){}return{closed:false,focus(){},blur(){},close(){},location:{}}}}
 const clean=ev=>{const p=ev.touches?ev.touches[0]:ev;if(!p)return;for(let i=0;i<5;i++){const e=document.elementFromPoint(p.clientX,p.clientY);if(!e||e===document.body||e===document.documentElement||/^(VIDEO|IFRAME|CANVAS|INPUT|BUTTON)$/.test(e.tagName))return;const c=getComputedStyle(e),r=e.getBoundingClientRect(),ad=(+c.zIndex>=1000||e.tagName==='A'&&e.host!==location.host)&&r.width*r.height>innerWidth*innerHeight/4&&!e.textContent.trim()&&!e.querySelector('video,button,input,iframe,svg,canvas')&&/transparent|, 0\)$/.test(c.backgroundColor);if(!ad)return;e.style.setProperty('display','none','important')}};
 for(const n of['touchstart','pointerdown','mousedown','click'])addEventListener(n,clean,true)})()"""
 
@@ -125,7 +125,8 @@ class Browser(private val context: Context) {
     var preview by mutableStateOf<Job?>(null)
     var slide by mutableStateOf<Slide?>(null)
     var orbRect by mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
-    private val auth = Regex("accounts\\.google|oauth|login|signin|sso|auth|appleid|facebook|github|canva|pinterest")
+    var tabRect by mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
+    private val authHosts = setOf("accounts.google.com", "appleid.apple.com", "login.microsoftonline.com", "www.facebook.com", "m.facebook.com", "github.com", "login.live.com")
 
     fun startDemo(): Tab {
         val demo = listOf("https://m.youtube.com/", "https://www.pinterest.com/", "https://m.facebook.com/").map { link ->
@@ -221,8 +222,34 @@ class Browser(private val context: Context) {
             val array = JSONArray(prefs.getString("searches", "[]"))
             for (i in 0 until array.length()) searches.add(array.getString(i))
         }
-        newTab()
+        current = this
+        restoreTabs()
         loadHosts()
+    }
+
+    fun saveTabs() {
+        val saved = tabs.filter { it.group != "Tutorial" && it.url.startsWith("http") }
+        val array = JSONArray()
+        saved.forEach { array.put(JSONObject().put("u", it.url).put("g", it.group).put("p", it.pinned).put("t", it.title)) }
+        prefs.edit().putString("tabs", array.toString()).putInt("currentIndex", saved.indexOf(tab).coerceAtLeast(0)).apply()
+    }
+
+    private fun restoreTabs() {
+        val saved = runCatching { JSONArray(prefs.getString("tabs", "[]")) }.getOrDefault(JSONArray())
+        for (i in 0 until saved.length()) {
+            val item = saved.getJSONObject(i)
+            val restored = newTab(false)
+            restored.url = item.getString("u")
+            restored.title = item.optString("t")
+            restored.group = item.optString("g")
+            restored.pinned = item.optBoolean("p")
+            restored.web.loadUrl(restored.url)
+        }
+        if (tabs.isEmpty()) newTab() else index = prefs.getInt("currentIndex", 0).coerceIn(0, tabs.lastIndex)
+    }
+
+    companion object {
+        var current: Browser? = null
     }
 
     private fun loadHosts() = thread {
@@ -449,6 +476,7 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
         homepage = value.trim().ifBlank { engines[0].second }
         prefs.edit().putString("home", homepage).apply()
         toast("Homepage saved")
+        goHome()
     }
 
     private fun apply(web: WebView) = web.settings.run {
@@ -571,7 +599,7 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
                 val opener = tab.opener
                 if (host != null) {
                     tab.opener = null
-                    if (isBanned(host) || (adblock && opener != null && !auth.containsMatchIn(host + url) && (blocked(host) || (opener.isNotEmpty() && host != opener)))) view.post {
+                    if (isBanned(host) || (adblock && opener != null && (blocked(host) || (host !in authHosts && opener.isNotEmpty() && host != opener)))) view.post {
                         if (isBanned(host) && view.canGoBack()) view.goBack() else if (tab.parent != null) {
                             tab.parent?.let { if (it in tabs) index = tabs.indexOf(it) }
                             close(tab)
@@ -584,6 +612,7 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
             override fun onPageFinished(view: WebView, url: String) {
                 if (!url.startsWith("http")) return
                 CookieManager.getInstance().flush()
+                saveTabs()
                 if (adblock) view.evaluateJavascript(HIDE_ADS, null)
                 history.removeAll { it.url == url }
                 history.add(0, Visit(view.title.orEmpty(), url))
