@@ -1,6 +1,9 @@
 package com.fourcollective.orbit
 
+import android.widget.ImageView
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -24,7 +27,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.URL
 
-private const val REPO = "4trays/Orbit-Browser"
+private const val REPO = "4trays/Orbit"
 
 object Updates {
     var status by mutableStateOf("Update status not checked")
@@ -54,10 +57,10 @@ fun AboutCard() {
     val green = Color(0xFF4ADE80)
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(56.dp).background(Brush.linearGradient(listOf(Color(0xFF22D3EE), Color(0xFF8B5CF6))), RoundedCornerShape(18.dp)),
-                Alignment.Center
-            ) { Icon(Icons.Default.Public, null, Modifier.size(32.dp), Color.White) }
+            AndroidView(
+                factory = { ImageView(it).apply { setImageDrawable(it.packageManager.getApplicationIcon(it.packageName)) } },
+                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))
+            )
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text("Orbit Browser", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text("Version $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

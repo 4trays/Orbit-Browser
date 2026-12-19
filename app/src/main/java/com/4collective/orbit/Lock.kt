@@ -1,0 +1,175 @@
+package com.fourcollective.orbit
+
+import android.content.Context
+import android.util.Base64
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import java.security.MessageDigest
+import java.security.SecureRandom
+
+object AppLock {
+    var kind by mutableStateOf("none")
+    var locked by mutableStateOf(false)
+
+    private fun hash(salt: String, secret: String) =
+        Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest((salt + secret).toByteArray()), Base64.NO_WRAP)
+
+    fun load(context: Context) {
+        kind = context.getSharedPreferences("orbit", 0).getString("lock", "none").orEmpty()
+        locked = kind != "none"
+    }
+
+    fun set(context: Context, type: String, secret: String) {
+        val salt = Base64.encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) }, Base64.NO_WRAP)
+        context.getSharedPreferences("orbit", 0).edit().putString("lock", type).putString("lockSalt", salt).putString("lockHash", hash(salt, secret)).apply()
+        kind = type
+    }
+
+    fun clear(context: Context) {
+        context.getSharedPreferences("orbit", 0).edit().putString("lock", "none").remove("lockSalt").remove("lockHash").apply()
+        kind = "none"
+    }
+
+    fun verify(context: Context, secret: String): Boolean {
+        val prefs = context.getSharedPreferences("orbit", 0)
+        return hash(prefs.getString("lockSalt", "").orEmpty(), secret) == prefs.getString("lockHash", "")
+    }
+}
+
+@Composable
+fun SecretInput(type: String, error: String, onSecret: (String) -> Unit) {
+    if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+    if (type == "pin") PinPad(onSecret) else PatternPad(onSecret)
+}
+
+@Composable
+private fun PinPad(onSecret: (String) -> Unit) {
+    var pin by remember { mutableStateOf("") }
+    Row(Modifier.height(20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        repeat(pin.length) { Box(Modifier.size(14.dp).background(MaterialTheme.colorScheme.primary, CircleShape)) }
+    }
+    val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "<", "0", "OK")
+    for (row in keys.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        row.forEach { key ->
+            FilledTonalIconButton({
+                when {
+                    key == "<" -> pin = pin.dropLast(1)
+                    key == "OK" -> if (pin.length >= 4) { onSecret(pin); pin = "" }
+                    pin.length < 8 -> pin += key
+                }
+            }, Modifier.size(68.dp)) {
+                if (key == "<") Icon(Icons.AutoMirrored.Filled.Backspace, "Delete") else Text(key, style = MaterialTheme.typography.titleLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PatternPad(onSecret: (String) -> Unit) {
+    val line = MaterialTheme.colorScheme.primary
+    val idle = MaterialTheme.colorScheme.outline
+    var path by remember { mutableStateOf(listOf<Int>()) }
+    var finger by remember { mutableStateOf<Offset?>(null) }
+    Canvas(
+        Modifier.size(280.dp).pointerInput(Unit) {
+            val cell = size.width / 3f
+            fun hit(point: Offset): Int? {
+                for (i in 0..8) {
+                    val center = Offset((i % 3 + 0.5f) * cell, (i / 3 + 0.5f) * cell)
+                    if ((point - center).getDistance() < cell * 0.32f) return i
+                }
+                return null
+            }
+            detectDragGestures(
+                onDragStart = { point -> finger = point; path = listOfNotNull(hit(point)) },
+                onDrag = { change, _ ->
+                    change.consume()
+                    finger = change.position
+                    hit(change.position)?.let { if (it !in path) path = path + it }
+                },
+                onDragEnd = {
+                    val result = path.joinToString("-")
+                    val enough = path.size >= 4
+                    path = emptyList()
+                    finger = null
+                    if (enough) onSecret(result) else Notice.show("Connect at least 4 dots")
+                },
+                onDragCancel = { path = emptyList(); finger = null }
+            )
+        }
+    ) {
+        val cell = size.width / 3f
+        fun center(i: Int) = Offset((i % 3 + 0.5f) * cell, (i / 3 + 0.5f) * cell)
+        for (n in 1 until path.size) drawLine(line, center(path[n - 1]), center(path[n]), 10f)
+        finger?.let { if (path.isNotEmpty()) drawLine(line, center(path.last()), it, 10f) }
+        for (i in 0..8) {
+            drawCircle(if (i in path) line else idle, if (i in path) 18f else 12f, center(i))
+            if (i in path) drawCircle(line, 34f, center(i), style = Stroke(3f))
+        }
+    }
+}
+
+@Composable
+fun LockScreen(onUnlock: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var error by remember { mutableStateOf("") }
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().systemBarsPadding(), Arrangement.spacedBy(24.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            Text("Orbit Browser", style = MaterialTheme.typography.headlineMedium)
+            Text(if (AppLock.kind == "pin") "Enter your PIN" else "Draw your pattern")
+            SecretInput(AppLock.kind, error) { secret ->
+                if (AppLock.verify(context, secret)) onUnlock() else { error = if (AppLock.kind == "pin") "Wrong PIN" else "Wrong pattern" }
+            }
+        }
+    }
+}
+
+@Composable
+fun LockFlow(mode: String, onDone: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var first by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf("") }
+    val type = if (mode == "off") AppLock.kind else mode
+    val title = when {
+        mode == "off" -> "Confirm to turn off App lock"
+        first == null -> if (type == "pin") "Create a PIN (4-8 digits)" else "Draw a new pattern"
+        else -> "Confirm your ${if (type == "pin") "PIN" else "pattern"}"
+    }
+    Surface(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().systemBarsPadding()) {
+            TextButton(onDone, Modifier.align(Alignment.TopStart)) { Text("Cancel") }
+            Column(Modifier.fillMaxSize(), Arrangement.spacedBy(24.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                SecretInput(type, error) { secret ->
+                    when {
+                        mode == "off" -> if (AppLock.verify(context, secret)) {
+                            AppLock.clear(context)
+                            Notice.show("App lock turned off")
+                            onDone()
+                        } else { error = "Incorrect, try again" }
+                        first == null -> { first = secret; error = "" }
+                        first == secret -> {
+                            AppLock.set(context, mode, secret)
+                            Notice.show("App lock turned on")
+                            onDone()
+                        }
+                        else -> { first = null; error = "Entries did not match, start again" }
+                    }
+                }
+            }
+        }
+    }
+}

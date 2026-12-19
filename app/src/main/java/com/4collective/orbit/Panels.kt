@@ -126,7 +126,7 @@ fun Item(icon: ImageVector, tint: Color, title: String, subtitle: String, onClic
 }
 
 @Composable
-fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, onClear: () -> Unit) {
+fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, onLock: (Int) -> Unit, onClear: () -> Unit) {
     LazyColumn {
         item {
             Text("Settings", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.headlineMedium)
@@ -153,6 +153,7 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
                 }
             }
             Group("Privacy") {
+                Choice("App lock", listOf("Off", "PIN", "Pattern"), listOf("none", "pin", "pattern").indexOf(AppLock.kind).coerceAtLeast(0)) { onLock(it) }
                 Item(Icons.Default.History, Color(0xFFFCD34D), "History", "${browser.history.size} pages", onHistory)
                 Item(Icons.Default.Block, Color(0xFFFCA5A5), "Blocked sites", "${browser.banned.size} sites", onBanned)
                 Item(Icons.Default.DeleteSweep, Color(0xFFD8B4FE), "Clear browsing data", "History, cookies and cache", onClear)

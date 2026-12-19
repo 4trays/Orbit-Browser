@@ -40,28 +40,16 @@ fun NoticeHost(browser: Browser) {
         delay(2600)
         visible = false
     }
-    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-        val size = browser.orbSize.dp
-        val left = (maxWidth - size) * browser.orbX
-        val top = (maxHeight - size) * browser.orbY
-        val toLeft = browser.orbX > 0.45f
-        val room = (if (toLeft) left else maxWidth - left - size) - 8.dp
-        val edge = if (toLeft) Alignment.End else Alignment.Start
-        val shift = spring<androidx.compose.ui.unit.IntSize>(dampingRatio = 0.85f, stiffness = 380f)
-        Box(
-            Modifier.offset(if (toLeft) 0.dp else left + size + 8.dp, top).width(room.coerceAtLeast(0.dp)).height(size),
-            if (toLeft) Alignment.CenterEnd else Alignment.CenterStart
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp), Alignment.TopEnd) {
+        AnimatedVisibility(
+            visible,
+            enter = expandHorizontally(spring(dampingRatio = 0.85f, stiffness = 380f), Alignment.End) + fadeIn() + slideInHorizontally { it / 3 },
+            exit = shrinkHorizontally(spring(stiffness = 500f), Alignment.End) + fadeOut() + slideOutHorizontally { it / 3 }
         ) {
-            AnimatedVisibility(
-                visible,
-                enter = expandHorizontally(shift, edge) + fadeIn() + slideInHorizontally { if (toLeft) it / 3 else -it / 3 },
-                exit = shrinkHorizontally(spring(stiffness = 500f), edge) + fadeOut() + slideOutHorizontally { if (toLeft) it / 3 else -it / 3 }
-            ) {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 6.dp) {
-                    Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Surface(Modifier.size(8.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primary) {}
-                        Text(text, Modifier.padding(start = 10.dp), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
+            Surface(Modifier.widthIn(max = 320.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 6.dp) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(Modifier.size(8.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primary) {}
+                    Text(text, Modifier.padding(start = 10.dp), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

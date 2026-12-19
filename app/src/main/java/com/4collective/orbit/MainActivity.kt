@@ -21,6 +21,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         incoming = intent?.dataString
+        AppLock.load(this)
         ThemeState.index = getSharedPreferences("orbit", MODE_PRIVATE).getInt("theme", 0)
         setContent {
             OrbitTheme {
@@ -39,6 +40,18 @@ class MainActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
         }
+    }
+
+    private var away = 0L
+
+    override fun onStop() {
+        super.onStop()
+        away = System.currentTimeMillis()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (AppLock.kind != "none" && away > 0 && System.currentTimeMillis() - away > 10000) AppLock.locked = true
     }
 
     override fun onNewIntent(intent: Intent) {

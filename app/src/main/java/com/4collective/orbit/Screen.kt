@@ -149,6 +149,8 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         }
     }
 
+    var lockFlow by remember { mutableStateOf<String?>(null) }
+
     var searching by remember { mutableStateOf(false) }
     LaunchedEffect(panel) {
         if (panel == Panel.Search) searching = true
@@ -240,7 +242,10 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                 Action(Icons.Default.Share, "Share") { share(); close() }
                             }
                         }
-                        Panel.Settings -> SettingsList(browser, { panel = Panel.History }, { panel = Panel.Banned }) { browser.clearData(); close() }
+                        Panel.Settings -> SettingsList(browser, { panel = Panel.History }, { panel = Panel.Banned }, { choice ->
+                            val current = listOf("none", "pin", "pattern").indexOf(AppLock.kind)
+                            if (choice != current) lockFlow = if (choice == 0) "off" else if (AppLock.kind != "none") "off" else listOf("", "pin", "pattern")[choice]
+                        }) { browser.clearData(); close() }
                         Panel.History -> HistoryList(browser, { panel = Panel.Settings }) { go(it) }
                         Panel.Banned -> BannedList(browser) { panel = Panel.Settings }
                         Panel.Tabs -> TabsPage(browser, { backPanel() }) { close() }
@@ -276,11 +281,21 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
             )
         }
 
-        NoticeHost(browser)
-
         AnimatedVisibility(panel == Panel.None, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
             Orb(browser, tab.progress, onTap = { panel = Panel.Search }, onHold = { browser.findVideo(); panel = Panel.Nav })
         }
+
+        lockFlow?.let { mode ->
+            BackHandler { lockFlow = null }
+            LockFlow(mode) { lockFlow = null }
+        }
+
+        if (AppLock.locked) {
+            BackHandler { (context as android.app.Activity).finish() }
+            LockScreen { AppLock.locked = false }
+        }
+
+        NoticeHost(browser)
     }
 }
 

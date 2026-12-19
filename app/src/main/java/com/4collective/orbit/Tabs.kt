@@ -86,7 +86,7 @@ fun TabsPage(browser: Browser, onExit: () -> Unit, onBack: () -> Unit) {
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { container = it.boundsInRoot() }) {
         Page("${browser.tabs.size} tabs", onExit, {
-            FilledTonalButton({ browser.newTab(); onBack() }) {
+            FilledTonalButton({ browser.newTab() }) {
                 Icon(Icons.Default.AddToPhotos, null)
                 Text("  New tab")
             }
@@ -145,7 +145,7 @@ fun TabsPage(browser: Browser, onExit: () -> Unit, onBack: () -> Unit) {
                         IconButton({ opened = "" }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                         Box(Modifier.size(12.dp).background(tint(shownGroup), CircleShape))
                         Text("${members.size} tabs", Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.titleMedium)
-                        IconButton({ val tab = browser.newTab(); tab.group = shownGroup; onBack() }) { Icon(Icons.Default.Add, "New tab in group") }
+                        IconButton({ browser.newTab().group = shownGroup }) { Icon(Icons.Default.Add, "New tab in group") }
                         Box {
                             IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Menu") }
                             DropdownMenu(menu, { menu = false }) { GroupOptions(browser, members) { menu = false } }

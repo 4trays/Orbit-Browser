@@ -67,6 +67,7 @@ class Tab(val web: WebView, val view: SwipeRefreshLayout) {
 
 val engines = listOf(
     Triple("DuckDuckGo", "https://duckduckgo.com/", "https://duckduckgo.com/?q="),
+    Triple("Yahoo", "https://search.yahoo.com/", "https://search.yahoo.com/search?p="),
     Triple("Yandex", "https://yandex.com/", "https://yandex.com/search/?text="),
     Triple("Google", "https://www.google.com/", "https://www.google.com/search?q="),
     Triple("Brave", "https://search.brave.com/", "https://search.brave.com/search?q=")
