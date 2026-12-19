@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         away = System.currentTimeMillis()
+        android.webkit.CookieManager.getInstance().flush()
     }
 
     override fun onStart() {

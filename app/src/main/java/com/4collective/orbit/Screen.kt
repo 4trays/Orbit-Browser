@@ -170,13 +170,16 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         val progress = remember { Animatable(0f) }
         LaunchedEffect(slide) {
             if (slide != null) {
+                listOf(slide.from, slide.to).forEach { it.view.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null) }
                 progress.snapTo(0f)
-                progress.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+                progress.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
                 progress.snapTo(0f)
+                listOf(slide.from, slide.to).forEach { it.view.setLayerType(android.view.View.LAYER_TYPE_NONE, null) }
                 browser.slide = null
             }
         }
-        listOfNotNull(slide?.from, tab).forEach { page ->
+        val alive = browser.tabs.filter { it.group.isNotEmpty() && it != tab && it != slide?.from }
+        (alive + listOfNotNull(slide?.from) + tab).forEach { page ->
             key(page) {
                 AndroidView(
                     factory = { page.view.also { (it.parent as? ViewGroup)?.removeView(it) } },
@@ -185,13 +188,13 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                         .graphicsLayer {
                             val s = browser.slide
                             val p = progress.value
-                            if (s != null) {
+                            if (page != browser.tab && page != s?.from) { alpha = 0f }
+                            else if (s != null) {
                                 val leaving = page == s.from
                                 translationY = if (leaving) -s.dir * p * size.height else s.dir * (1 - p) * size.height
                                 val scale = if (leaving) 1f - 0.1f * p else 0.9f + 0.1f * p
                                 scaleX = scale
                                 scaleY = scale
-                                alpha = if (leaving) 1f - 0.7f * p else 0.3f + 0.7f * p
                             }
                         }
                 )
@@ -320,7 +323,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
 
         var tutorial by remember { mutableStateOf(!browser.prefs.getBoolean("tutorial", false)) }
         if (tutorial && !AppLock.locked) {
-            Tutorial(browser) {
+            Tutorial(browser, panel == Panel.Search, panel == Panel.Nav, panel == Panel.Tabs, panel != Panel.None, { close() }) {
                 browser.prefs.edit().putBoolean("tutorial", true).apply()
                 tutorial = false
             }

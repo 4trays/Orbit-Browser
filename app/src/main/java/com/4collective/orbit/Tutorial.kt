@@ -13,65 +13,116 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
+private class Step(val title: String, val body: String, val info: Boolean = false)
+
 private val steps = listOf(
-    "Tap the orb" to "A single tap opens the search bar. Type a search or an address and press enter.",
-    "Hold the orb" to "Press and hold to open the navigation card: back, forward, reload, downloads, tabs, settings and more.",
-    "Slide the orb" to "Inside a tab group, slide the orb up or down to move through the pages of that group, like short videos.",
-    "Tabs and groups" to "Open Tabs from the navigation card. Hold a tab and drop it on another one to create a group."
+    Step("Tap the orb", "Tap the orb once to open the search bar. Try it now."),
+    Step("Hold the orb", "Press and hold the orb to open the navigation card. Try it now."),
+    Step("Open your tabs", "Tap the tabs button in the navigation card."),
+    Step("Tab groups", "Tabs can be grouped: hold a tab and drop it on another one. We created a demo group with YouTube, Pinterest and Facebook for the next step.", true),
+    Step("Slide up", "Slide the orb up to open the next page of the group."),
+    Step("Slide down", "Now slide the orb down to go back to the previous page."),
+    Step("You are ready", "The demo group will be removed. Enjoy Orbit Browser.", true)
 )
 
 @Composable
-fun Tutorial(browser: Browser, onFinish: () -> Unit) {
+fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: Boolean, panelOpen: Boolean, closePanels: () -> Unit, onFinish: () -> Unit) {
     var step by remember { mutableStateOf(0) }
     var card by remember { mutableStateOf(Rect.Zero) }
+    val origin = remember { browser.tab }
+    var baseline by remember { mutableStateOf(browser.tab) }
     val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(0f, 1f, infiniteRepeatable(tween(1200)), label = "p")
     val white = Color.White
 
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)).pointerInput(Unit) {}) {
+    fun finish() {
+        browser.endDemo(origin)
+        onFinish()
+    }
+
+    LaunchedEffect(searchOpen) {
+        if (step == 0 && searchOpen) {
+            delay(900)
+            closePanels()
+            step = 1
+        }
+    }
+    LaunchedEffect(navOpen) {
+        if (step == 1 && navOpen) {
+            delay(500)
+            step = 2
+        }
+    }
+    LaunchedEffect(tabsOpen) {
+        if (step == 2 && tabsOpen) {
+            delay(400)
+            baseline = browser.startDemo()
+            step = 3
+        }
+    }
+    LaunchedEffect(browser.tab) {
+        if ((step == 4 || step == 5) && browser.tab != baseline && browser.tab.group == "Tutorial") {
+            baseline = browser.tab
+            delay(700)
+            step++
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
         Canvas(Modifier.fillMaxSize()) {
-            val orbRadius = browser.orbSize.dp.toPx() / 2
-            val orb = Offset(size.width - orbRadius, size.height / 2)
-            if (step < 3) {
-                val ring = orbRadius * (1.25f + 0.35f * pulse)
-                drawCircle(white.copy(alpha = 1f - pulse), ring, orb, style = Stroke(4f))
-                drawCircle(white, orbRadius * 1.2f, orb, style = Stroke(3f))
-                val start = Offset(card.right - 56.dp.toPx(), card.bottom)
-                val end = Offset(orb.x - orbRadius * 1.3f, orb.y - 8.dp.toPx())
-                val control = Offset(start.x, end.y)
+            val orbRect = browser.orbRect
+            if (orbRect == Rect.Zero || panelOpen || step == 2 || step == 3 || step == 6) {
+                drawRect(Color.Black.copy(alpha = if (panelOpen) 0.25f else 0.6f))
+                return@Canvas
+            }
+            val orb = orbRect.center
+            val radius = orbRect.width / 2
+            val hole = Path().apply {
+                addRect(Rect(Offset.Zero, size))
+                addOval(Rect(orb, radius * 1.25f))
+                fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+            }
+            drawPath(hole, Color.Black.copy(alpha = 0.6f))
+            drawCircle(white, radius * 1.25f, orb, style = Stroke(3f))
+            drawCircle(white.copy(alpha = 1f - pulse), radius * (1.25f + 0.45f * pulse), orb, style = Stroke(4f))
+            if (step == 1) drawArc(white, -90f, 360f * pulse, false, Offset(orb.x - radius * 1.45f, orb.y - radius * 1.45f), Size(radius * 2.9f, radius * 2.9f), style = Stroke(6f, cap = StrokeCap.Round))
+            if (step < 4) {
+                val start = Offset(card.right - 70.dp.toPx(), card.bottom + 6.dp.toPx())
+                val end = Offset(orb.x - radius * 1.5f, orb.y)
+                val first = Offset(start.x, end.y)
+                val second = Offset(end.x - 90.dp.toPx(), end.y)
                 val path = Path().apply {
                     moveTo(start.x, start.y)
-                    quadraticTo(control.x, control.y, end.x, end.y)
+                    cubicTo(first.x, first.y, second.x, second.y, end.x, end.y)
                 }
                 drawPath(path, white, style = Stroke(5f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(22f, 16f))))
-                val angle = atan2(end.y - control.y, end.x - control.x)
-                for (side in listOf(-0.5f, 0.5f)) {
-                    drawLine(white, end, Offset(end.x - 26f * cos(angle + side), end.y - 26f * sin(angle + side)), 5f, StrokeCap.Round)
-                }
-            }
-            if (step == 2) {
+                val angle = atan2(end.y - second.y, end.x - second.x)
+                for (side in listOf(-0.5f, 0.5f)) drawLine(white, end, Offset(end.x - 30f * cos(angle + side), end.y - 30f * sin(angle + side)), 5f, StrokeCap.Round)
+            } else {
                 for (direction in listOf(-1, 1)) {
-                    val shift = direction * (30.dp.toPx() + 14.dp.toPx() * pulse)
-                    val tip = Offset(orb.x, orb.y + direction * orbRadius * 1.9f + shift * 0.4f)
-                    drawLine(white.copy(alpha = 1f - pulse), tip, Offset(tip.x - 16.dp.toPx(), tip.y - direction * 12.dp.toPx()), 6f, StrokeCap.Round)
-                    drawLine(white.copy(alpha = 1f - pulse), tip, Offset(tip.x + 16.dp.toPx(), tip.y - direction * 12.dp.toPx()), 6f, StrokeCap.Round)
+                    val gap = radius * 1.8f + 18.dp.toPx() * pulse * (if (direction == (if (step == 4) -1 else 1)) 1f else 0.2f)
+                    val tip = Offset(orb.x, orb.y + direction * gap)
+                    val alpha = if (direction == (if (step == 4) -1 else 1)) 1f - pulse * 0.6f else 0.25f
+                    drawLine(white.copy(alpha = alpha), tip, Offset(tip.x - 16.dp.toPx(), tip.y - direction * -12.dp.toPx()), 6f, StrokeCap.Round)
+                    drawLine(white.copy(alpha = alpha), tip, Offset(tip.x + 16.dp.toPx(), tip.y - direction * -12.dp.toPx()), 6f, StrokeCap.Round)
                 }
             }
         }
         Surface(
-            Modifier.align(Alignment.TopCenter).padding(top = 96.dp, start = 20.dp, end = 20.dp).onGloballyPositioned { card = it.boundsInRoot() },
+            Modifier.align(Alignment.TopCenter).padding(top = 72.dp, start = 20.dp, end = 20.dp).onGloballyPositioned { card = it.boundsInRoot() },
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 12.dp
@@ -79,8 +130,8 @@ fun Tutorial(browser: Browser, onFinish: () -> Unit) {
             Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp)) {
                 AnimatedContent(step, transitionSpec = { (fadeIn(tween(220)) + slideInVertically { it / 6 }) togetherWith fadeOut(tween(120)) }, label = "step") { index ->
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(steps[index].first, style = MaterialTheme.typography.titleLarge)
-                        Text(steps[index].second, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(steps[index].title, style = MaterialTheme.typography.titleLarge)
+                        Text(steps[index].body, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -89,8 +140,15 @@ fun Tutorial(browser: Browser, onFinish: () -> Unit) {
                     }
                 }
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                    TextButton(onFinish) { Text("Skip tutorial") }
-                    Button({ if (step == steps.lastIndex) onFinish() else step++ }) { Text(if (step == steps.lastIndex) "Get started" else "Continue") }
+                    TextButton({ finish() }) { Text("Skip tutorial") }
+                    if (steps[step].info) Button({
+                        if (step == 3) {
+                            closePanels()
+                            baseline = browser.tab
+                            step = 4
+                        } else finish()
+                    }) { Text(if (step == 3) "Continue" else "Finish") }
+                    else Text("Waiting for you...", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

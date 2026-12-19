@@ -113,7 +113,7 @@ class Browser(private val context: Context) {
     val tabs = mutableStateListOf<Tab>()
     var index by mutableStateOf(0)
     var desktop by mutableStateOf(prefs.getBoolean("desktop", false))
-    var offline by mutableStateOf(prefs.getBoolean("offline", false))
+    var offline by mutableStateOf(prefs.getBoolean("offline", true))
     var homepage by mutableStateOf(prefs.getString("home", "").orEmpty().ifBlank { engines[0].second })
     var adblock by mutableStateOf(prefs.getBoolean("adblock", true))
     var shape by mutableStateOf(prefs.getInt("shape", 6))
@@ -124,6 +124,25 @@ class Browser(private val context: Context) {
     var media by mutableStateOf<Media?>(null)
     var preview by mutableStateOf<Job?>(null)
     var slide by mutableStateOf<Slide?>(null)
+    var orbRect by mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
+    private val auth = Regex("accounts\\.google|oauth|login|signin|sso|auth|appleid|facebook|github|canva|pinterest")
+
+    fun startDemo(): Tab {
+        val demo = listOf("https://m.youtube.com/", "https://www.pinterest.com/", "https://m.facebook.com/").map { link ->
+            newTab(false).also {
+                it.group = "Tutorial"
+                it.web.loadUrl(link)
+            }
+        }
+        index = tabs.indexOf(demo[0])
+        return demo[0]
+    }
+
+    fun endDemo(origin: Tab) {
+        tabs.filter { it.group == "Tutorial" }.forEach { close(it) }
+        slide = null
+        if (origin in tabs) index = tabs.indexOf(origin)
+    }
 
     fun swipe(dir: Int) {
         if (slide != null) return
@@ -552,7 +571,7 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
                 val opener = tab.opener
                 if (host != null) {
                     tab.opener = null
-                    if (isBanned(host) || (adblock && opener != null && (blocked(host) || (opener.isNotEmpty() && host != opener)))) view.post {
+                    if (isBanned(host) || (adblock && opener != null && !auth.containsMatchIn(host + url) && (blocked(host) || (opener.isNotEmpty() && host != opener)))) view.post {
                         if (isBanned(host) && view.canGoBack()) view.goBack() else if (tab.parent != null) {
                             tab.parent?.let { if (it in tabs) index = tabs.indexOf(it) }
                             close(tab)
@@ -564,6 +583,7 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
 
             override fun onPageFinished(view: WebView, url: String) {
                 if (!url.startsWith("http")) return
+                CookieManager.getInstance().flush()
                 if (adblock) view.evaluateJavascript(HIDE_ADS, null)
                 history.removeAll { it.url == url }
                 history.add(0, Visit(view.title.orEmpty(), url))

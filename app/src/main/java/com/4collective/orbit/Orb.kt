@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -64,6 +66,7 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit, 
             Modifier
                 .offset { IntOffset((constraints.maxWidth - size).roundToInt(), ((constraints.maxHeight - size) / 2 + shown).roundToInt()) }
                 .size(browser.orbSize.dp)
+                .onGloballyPositioned { browser.orbRect = it.boundsInRoot() }
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
