@@ -124,6 +124,7 @@ class Browser(private val context: Context) {
     var media by mutableStateOf<Media?>(null)
     var preview by mutableStateOf<Job?>(null)
     var slide by mutableStateOf<Slide?>(null)
+    var openLink by mutableStateOf<String?>(null)
     var orbRect by mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
     var tabRect by mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
     private val authHosts = setOf("accounts.google.com", "appleid.apple.com", "login.microsoftonline.com", "www.facebook.com", "m.facebook.com", "github.com", "login.live.com")

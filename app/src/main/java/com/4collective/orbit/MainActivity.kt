@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Updates.tick++
         if (AppLock.kind != "none" && away > 0 && System.currentTimeMillis() - away > 10000) AppLock.locked = true
     }
 

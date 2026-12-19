@@ -139,10 +139,14 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         if (panel != Panel.None) backPanel() else browser.back()
     }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            Updates.check(context)
-            delay(30 * 60 * 1000L)
+    LaunchedEffect(Updates.tick) {
+        Updates.check(context)
+    }
+
+    LaunchedEffect(browser.openLink) {
+        browser.openLink?.let {
+            browser.openLink = null
+            go(it)
         }
     }
 
