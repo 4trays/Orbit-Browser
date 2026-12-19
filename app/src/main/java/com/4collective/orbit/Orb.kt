@@ -42,44 +42,34 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
-fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit) {
+fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit, onSwipe: (Int) -> Unit) {
     val haptic = LocalHapticFeedback.current
     val tap by rememberUpdatedState(onTap)
     val hold by rememberUpdatedState(onHold)
-    var x by remember { mutableStateOf(browser.prefs.getFloat("x", 1f)) }
-    var y by remember { mutableStateOf(browser.prefs.getFloat("y", 0.5f)) }
+    val swipe by rememberUpdatedState(onSwipe)
     val loading = progress < 100
-    SideEffect {
-        browser.orbX = x
-        browser.orbY = y
-    }
     val spin = if (loading) {
         val value by rememberInfiniteTransition(label = "orb").animateFloat(
             0f, 360f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "spin"
         )
         value
     } else 0f
+    var pull by remember { mutableStateOf(0f) }
+    val shown by animateFloatAsState(pull, spring(dampingRatio = 0.45f, stiffness = 320f), label = "pull")
 
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val size = with(LocalDensity.current) { browser.orbSize.dp.toPx() }
-        val width by rememberUpdatedState(constraints.maxWidth - size)
-        val height by rememberUpdatedState(constraints.maxHeight - size)
-
-        fun move(delta: Offset) {
-            x = (x + delta.x / width).coerceIn(0f, 1f)
-            y = (y + delta.y / height).coerceIn(0f, 1f)
-        }
-
+        val reach = with(LocalDensity.current) { 56.dp.toPx() }
         Box(
             Modifier
-                .offset { IntOffset((x * width).roundToInt(), (y * height).roundToInt()) }
+                .offset { IntOffset((constraints.maxWidth - size).roundToInt(), ((constraints.maxHeight - size) / 2 + shown).roundToInt()) }
                 .size(browser.orbSize.dp)
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         down.consume()
                         var total = Offset.Zero
-                        val dragged = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        val moved = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                             while (true) {
                                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                                 total += change.positionChange()
@@ -88,18 +78,28 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit) 
                             }
                             total.getDistance() > viewConfiguration.touchSlop
                         }
-                        if (dragged == false) tap()
-                        if (dragged == null) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            hold()
+                        when (moved) {
+                            false -> tap()
+                            null -> {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                hold()
+                            }
+                            true -> {
+                                pull = total.y.coerceIn(-reach, reach)
+                                while (true) {
+                                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                    total += change.positionChange()
+                                    pull = total.y.coerceIn(-reach, reach)
+                                    change.consume()
+                                    if (!change.pressed) break
+                                }
+                                if (kotlin.math.abs(total.y) > reach && kotlin.math.abs(total.y) > kotlin.math.abs(total.x)) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    swipe(if (total.y < 0) 1 else -1)
+                                }
+                                pull = 0f
+                            }
                         }
-                        if (dragged == true) move(total)
-                        while (currentEvent.changes.any { it.pressed }) {
-                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                            if (dragged == true) move(change.positionChange())
-                            change.consume()
-                        }
-                        if (dragged == true) browser.prefs.edit().putFloat("x", x).putFloat("y", y).apply()
                     }
                 },
             contentAlignment = Alignment.Center

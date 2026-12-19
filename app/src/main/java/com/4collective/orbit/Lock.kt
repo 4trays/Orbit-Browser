@@ -2,7 +2,16 @@ package com.fourcollective.orbit
 
 import android.content.Context
 import android.util.Base64
+import android.widget.ImageView
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
@@ -43,6 +52,17 @@ object AppLock {
         kind = "none"
     }
 
+    fun until(context: Context) = context.getSharedPreferences("orbit", 0).getLong("lockUntil", 0)
+
+    private var failures = 0
+
+    fun fail(context: Context) {
+        if (++failures >= 4) {
+            failures = 0
+            context.getSharedPreferences("orbit", 0).edit().putLong("lockUntil", System.currentTimeMillis() + 30000).apply()
+        }
+    }
+
     fun verify(context: Context, secret: String): Boolean {
         val prefs = context.getSharedPreferences("orbit", 0)
         return hash(prefs.getString("lockSalt", "").orEmpty(), secret) == prefs.getString("lockHash", "")
@@ -50,8 +70,12 @@ object AppLock {
 }
 
 @Composable
-fun SecretInput(type: String, error: String, onSecret: (String) -> Unit) {
-    if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+fun SecretInput(type: String, error: String, tick: Int = 0, onSecret: (String) -> Unit) {
+    val shake = remember { Animatable(0f) }
+    LaunchedEffect(tick) {
+        if (tick > 0) for (offset in listOf(-22f, 22f, -16f, 16f, -8f, 8f, 0f)) shake.animateTo(offset, tween(45))
+    }
+    Text(error, Modifier.height(24.dp).offset { IntOffset(shake.value.roundToInt(), 0) }, color = MaterialTheme.colorScheme.error)
     if (type == "pin") PinPad(onSecret) else PatternPad(onSecret)
 }
 
@@ -126,12 +150,37 @@ private fun PatternPad(onSecret: (String) -> Unit) {
 fun LockScreen(onUnlock: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var error by remember { mutableStateOf("") }
+    var tick by remember { mutableStateOf(0) }
+    var until by remember { mutableStateOf(AppLock.until(context)) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(until) {
+        while (now < until) {
+            now = System.currentTimeMillis()
+            delay(250)
+        }
+    }
+    val waiting = until > now
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().systemBarsPadding(), Arrangement.spacedBy(24.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().systemBarsPadding(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            AndroidView(
+                factory = { ImageView(it).apply { setImageDrawable(it.packageManager.getApplicationIcon(it.packageName)) } },
+                modifier = Modifier.size(72.dp).clip(RoundedCornerShape(20.dp))
+            )
             Text("Orbit Browser", style = MaterialTheme.typography.headlineMedium)
-            Text(if (AppLock.kind == "pin") "Enter your PIN" else "Draw your pattern")
-            SecretInput(AppLock.kind, error) { secret ->
-                if (AppLock.verify(context, secret)) onUnlock() else { error = if (AppLock.kind == "pin") "Wrong PIN" else "Wrong pattern" }
+            if (waiting) {
+                Text("Too many attempts", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium)
+                Text("Try again in ${(until - now + 999) / 1000} seconds", color = MaterialTheme.colorScheme.error)
+            } else {
+                Text(if (AppLock.kind == "pin") "Enter your PIN" else "Draw your pattern")
+                SecretInput(AppLock.kind, error, tick) { secret ->
+                    if (AppLock.verify(context, secret)) onUnlock() else {
+                        AppLock.fail(context)
+                        until = AppLock.until(context)
+                        now = System.currentTimeMillis()
+                        error = if (AppLock.kind == "pin") "Wrong PIN" else "Wrong pattern"
+                        tick++
+                    }
+                }
             }
         }
     }
@@ -142,6 +191,7 @@ fun LockFlow(mode: String, onDone: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var first by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf("") }
+    var tick by remember { mutableStateOf(0) }
     val type = if (mode == "off") AppLock.kind else mode
     val title = when {
         mode == "off" -> "Confirm to turn off App lock"
@@ -153,20 +203,20 @@ fun LockFlow(mode: String, onDone: () -> Unit) {
             TextButton(onDone, Modifier.align(Alignment.TopStart)) { Text("Cancel") }
             Column(Modifier.fillMaxSize(), Arrangement.spacedBy(24.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
-                SecretInput(type, error) { secret ->
+                SecretInput(type, error, tick) { secret ->
                     when {
                         mode == "off" -> if (AppLock.verify(context, secret)) {
                             AppLock.clear(context)
                             Notice.show("App lock turned off")
                             onDone()
-                        } else { error = "Incorrect, try again" }
+                        } else { error = "Incorrect, try again"; tick++ }
                         first == null -> { first = secret; error = "" }
                         first == secret -> {
                             AppLock.set(context, mode, secret)
                             Notice.show("App lock turned on")
                             onDone()
                         }
-                        else -> { first = null; error = "Entries did not match, start again" }
+                        else -> { first = null; error = "Entries did not match, start again"; tick++ }
                     }
                 }
             }

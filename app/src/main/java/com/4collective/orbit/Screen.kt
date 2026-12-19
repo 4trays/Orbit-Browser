@@ -4,6 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import android.view.ViewGroup
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -163,11 +166,36 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
     BackHandler(enabled = browser.fullscreen != null) { browser.exitFullscreen() }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        key(tab) {
-            AndroidView(
-                factory = { tab.view.also { (it.parent as? ViewGroup)?.removeView(it) } },
-                modifier = Modifier.fillMaxSize().systemBarsPadding().then(if (searching || panel == Panel.Search) Modifier else Modifier.imePadding())
-            )
+        val slide = browser.slide
+        val progress = remember { Animatable(0f) }
+        LaunchedEffect(slide) {
+            if (slide != null) {
+                progress.snapTo(0f)
+                progress.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+                progress.snapTo(0f)
+                browser.slide = null
+            }
+        }
+        listOfNotNull(slide?.from, tab).forEach { page ->
+            key(page) {
+                AndroidView(
+                    factory = { page.view.also { (it.parent as? ViewGroup)?.removeView(it) } },
+                    modifier = Modifier.fillMaxSize().systemBarsPadding()
+                        .then(if (searching || panel == Panel.Search) Modifier else Modifier.imePadding())
+                        .graphicsLayer {
+                            val s = browser.slide
+                            val p = progress.value
+                            if (s != null) {
+                                val leaving = page == s.from
+                                translationY = if (leaving) -s.dir * p * size.height else s.dir * (1 - p) * size.height
+                                val scale = if (leaving) 1f - 0.1f * p else 0.9f + 0.1f * p
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = if (leaving) 1f - 0.7f * p else 0.3f + 0.7f * p
+                            }
+                        }
+                )
+            }
         }
 
         val last = remember { arrayOf(Panel.Nav) }
@@ -282,12 +310,20 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         }
 
         AnimatedVisibility(panel == Panel.None, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-            Orb(browser, tab.progress, onTap = { panel = Panel.Search }, onHold = { browser.findVideo(); panel = Panel.Nav })
+            Orb(browser, tab.progress, onTap = { panel = Panel.Search }, onHold = { browser.findVideo(); panel = Panel.Nav }, onSwipe = { browser.swipe(it) })
         }
 
         lockFlow?.let { mode ->
             BackHandler { lockFlow = null }
             LockFlow(mode) { lockFlow = null }
+        }
+
+        var tutorial by remember { mutableStateOf(!browser.prefs.getBoolean("tutorial", false)) }
+        if (tutorial && !AppLock.locked) {
+            Tutorial(browser) {
+                browser.prefs.edit().putBoolean("tutorial", true).apply()
+                tutorial = false
+            }
         }
 
         if (AppLock.locked) {

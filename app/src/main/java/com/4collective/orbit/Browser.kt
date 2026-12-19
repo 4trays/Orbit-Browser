@@ -91,6 +91,8 @@ fun pretty(url: String): String {
     return if (query != null) "$host › $query" else host + uri.path.orEmpty().trimEnd('/').replace("/", " › ")
 }
 
+class Slide(val from: Tab, val to: Tab, val dir: Int)
+
 data class Media(val url: String, val video: Boolean, val frame: String)
 
 private val adHosts = listOf("doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com", "google-analytics.com", "googletagservices.com", "adnxs.com", "adsrvr.org", "criteo.com", "criteo.net", "taboola.com", "outbrain.com", "popads.net", "popcash.net", "propellerads.com", "onclickads.net", "adsterra.com", "exoclick.com", "mgid.com", "pubmatic.com", "rubiconproject.com", "openx.net", "amazon-adsystem.com", "an.yandex.ru", "scorecardresearch.com", "adform.net", "smartadserver.com", "unityads.unity3d.com", "applovin.com", "hilltopads.net")
@@ -121,6 +123,17 @@ class Browser(private val context: Context) {
     var orbSize by mutableStateOf(prefs.getInt("size", 68))
     var media by mutableStateOf<Media?>(null)
     var preview by mutableStateOf<Job?>(null)
+    var slide by mutableStateOf<Slide?>(null)
+
+    fun swipe(dir: Int) {
+        if (slide != null) return
+        val current = tab
+        val members = tabs.filter { it.group == current.group }
+        if (current.group.isEmpty() || members.size < 2) return Notice.show("Sliding works only inside tab groups")
+        val next = members[(members.indexOf(current) + dir + members.size) % members.size]
+        slide = Slide(current, next, dir)
+        index = tabs.indexOf(next)
+    }
     var video by mutableStateOf<String?>(null)
     var fullscreen by mutableStateOf<View?>(null)
     val banned = mutableStateListOf<String>().apply { addAll(prefs.getStringSet("banned", emptySet()).orEmpty()) }
@@ -226,13 +239,20 @@ class Browser(private val context: Context) {
 
     fun inspect() {
         val target = tab
-        fun show() = target.web.evaluateJavascript("if(!window.__dev){(function(define,module,exports){$devtools\n}).call(window);eruda.init();window.__dev=1;eruda.show()}else{window.__dev=3-window.__dev;window.__dev==1?eruda.show():eruda.hide()}", null)
-        if (devtools != null) return show()
+        fun show() = target.web.evaluateJavascript("if(!window.__dev){(function(){try{eruda.init({tool:['console','elements','network','resources','sources','info','snippets','settings'],defaults:{displaySize:70,transparency:1,theme:'Dark'}});[window.erudaMonitor,window.erudaFeatures,window.erudaTiming,window.erudaCode].forEach(p=>p&&eruda.add(p))}catch(e){}window.__dev=1;eruda.show('elements')})()}else{window.__dev=3-window.__dev;window.__dev==1?eruda.show('elements'):eruda.hide()}", null)
+        if (devtools != null) return show().also { Notice.show("Elements tab: tap the select icon, then touch any element") }
+        Notice.show("Loading Inspect Element...")
         thread {
-            val code = runCatching { URL("https://cdn.jsdelivr.net/npm/eruda@3.4.1/eruda.min.js").readText() }.getOrNull()
+            val code = runCatching {
+                listOf("eruda@3.4.3/eruda.min.js", "eruda-monitor@1.1.2/eruda-monitor.min.js", "eruda-features@2.1.0/eruda-features.min.js", "eruda-timing@2.0.1/eruda-timing.min.js", "eruda-code@2.2.0/eruda-code.min.js")
+                    .joinToString("\n") { "(function(define,module,exports){" + URL("https://cdn.jsdelivr.net/npm/$it").readText() + "\n}).call(window);" }
+            }.getOrNull()
             target.view.post {
+                if (code == null) return@post Notice.show("Unable to load Inspect Element")
+                target.web.evaluateJavascript(code, null)
                 devtools = code
-                if (code == null) toast("Unable to load Inspect Element") else show()
+                show()
+                Notice.show("Elements tab: tap the select icon, then touch any element")
             }
         }
     }
