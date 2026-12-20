@@ -12,7 +12,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 3
-        versionName = project.findProperty("versionName") as String? ?: "2.1"
+        versionName = project.findProperty("versionName") as String? ?: "2.0.1"
     }
     val keystore = System.getenv("KEYSTORE_PATH")?.takeIf { file(it).exists() }
     signingConfigs {
