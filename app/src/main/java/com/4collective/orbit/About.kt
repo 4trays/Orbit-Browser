@@ -94,16 +94,20 @@ fun AboutCard() {
     val available = Updates.state == "available"
     val surface = MaterialTheme.colorScheme.surfaceContainerHighest
 
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = surface) {
+    Surface(
+        onClick = { Browser.current?.openLink = PROFILE },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(6.dp),
+        color = surface
+    ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            AndroidView(
-                factory = { ImageView(it).apply { setImageDrawable(it.packageManager.getApplicationIcon(it.packageName)) } },
-                modifier = Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))
-            )
-            Column(Modifier.padding(start = 14.dp)) {
-                Text("Orbit Browser", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("Version $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Image(painterResource(R.drawable.developer), null, Modifier.size(52.dp).clip(CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape), contentScale = ContentScale.Crop)
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text("Developer", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("4trays", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("github.com/4trays", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            Tag("4collective", green)
         }
     }
 
@@ -136,23 +140,6 @@ fun AboutCard() {
                 if (Updates.notes.isNotBlank()) Text(Updates.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 Text("Tap to open the release", style = MaterialTheme.typography.labelSmall, color = yellow)
             }
-        }
-    }
-
-    Surface(
-        onClick = { Browser.current?.openLink = PROFILE },
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(6.dp),
-        color = surface
-    ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.developer), null, Modifier.size(52.dp).clip(CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape), contentScale = ContentScale.Crop)
-            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text("Developer", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("4trays", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("github.com/4trays", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Tag("4collective", green)
         }
     }
 }
