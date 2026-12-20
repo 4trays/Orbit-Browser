@@ -1,0 +1,254 @@
+package com.fourcollective.orbit
+
+import android.net.TrafficStats
+import android.os.Environment
+import android.os.StatFs
+import android.net.Uri
+import android.text.format.DateUtils
+import android.text.format.Formatter
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+
+@Composable
+fun NetworkCards() {
+    val context = LocalContext.current
+    var down by remember { mutableStateOf(0L) }
+    var up by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) {
+        var rx = TrafficStats.getTotalRxBytes()
+        var tx = TrafficStats.getTotalTxBytes()
+        while (true) {
+            delay(1000)
+            val newRx = TrafficStats.getTotalRxBytes()
+            val newTx = TrafficStats.getTotalTxBytes()
+            down = newRx - rx
+            up = newTx - tx
+            rx = newRx
+            tx = newTx
+        }
+    }
+    fun speed(bytes: Long) = Formatter.formatShortFileSize(context, bytes) + "/s"
+    val storage = remember { StatFs(Environment.getDataDirectory().path) }
+    val total = storage.totalBytes
+    val free = storage.availableBytes
+    fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Column(Modifier.padding(16.dp), Arrangement.spacedBy(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Stat(Icons.Default.ArrowDownward, Color(0xFF86EFAC), "Download", speed(down), Modifier.weight(1f))
+                Stat(Icons.Default.ArrowUpward, Color(0xFF93C5FD), "Upload", speed(up), Modifier.weight(1f))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                    Text("Storage ${size(total)}", style = MaterialTheme.typography.labelMedium)
+                    Text("${size(free)} free", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+                LinearProgressIndicator({ 1f - free.toFloat() / total }, Modifier.fillMaxWidth().height(8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Stat(icon: ImageVector, tint: Color, label: String, value: String, modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp).background(tint, CircleShape), Alignment.Center) { Icon(icon, null, tint = Color(0xFF10131A)) }
+        Column(Modifier.padding(start = 10.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+fun UrlCard(url: String, onCopy: (String) -> Unit, onGo: (String) -> Unit) {
+    var text by remember(url) { mutableStateOf(url) }
+    TextField(
+        text, { text = it }, Modifier.fillMaxWidth(),
+        placeholder = { Text("Search or enter address") },
+        leadingIcon = { Icon(Icons.Default.Public, null) },
+        trailingIcon = { IconButton({ onCopy(text) }) { Icon(Icons.Default.ContentCopy, "Copy URL") } },
+        singleLine = true,
+        shape = RoundedCornerShape(28.dp),
+        colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+        keyboardActions = KeyboardActions(onGo = { onGo(text) })
+    )
+}
+
+@Composable
+fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Text(title, Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+    Column(Modifier.clip(RoundedCornerShape(24.dp)), Arrangement.spacedBy(2.dp), content = content)
+}
+
+@Composable
+fun Item(icon: ImageVector, tint: Color, title: String, subtitle: String, onClick: () -> Unit, trailing: @Composable () -> Unit = {}) {
+    Surface(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).background(tint, CircleShape), Alignment.Center) { Icon(icon, null, tint = Color(0xFF10131A)) }
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            trailing()
+        }
+    }
+}
+
+@Composable
+fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, onLock: (Int) -> Unit, onClear: () -> Unit) {
+    LazyColumn {
+        item {
+            Text("Settings", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.headlineMedium)
+            Group("Browsing") {
+                HomePicker(browser)
+                Item(Icons.Default.DesktopWindows, Color(0xFF93C5FD), "Desktop mode", "Request desktop sites", { browser.toggle(!browser.desktop, browser.offline) }) {
+                    Switch(browser.desktop, { browser.toggle(it, browser.offline) })
+                }
+                Item(Icons.Default.Storage, Color(0xFF86EFAC), "Prefer cache", "Save data", { browser.toggle(browser.desktop, !browser.offline) }) {
+                    Switch(browser.offline, { browser.toggle(browser.desktop, it) })
+                }
+            }
+            Group("Appearance") {
+                ThemePicker(browser)
+                OrbSettings(browser)
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text("Orb size: ${browser.orbSize}")
+                        Slider(browser.orbSize.toFloat(), { browser.resize(it.toInt()) }, valueRange = 44f..92f, steps = 3)
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                            listOf("44", "56", "68", "80", "92").forEach { Text(it, style = MaterialTheme.typography.labelSmall) }
+                        }
+                    }
+                }
+            }
+            Group("Privacy") {
+                Choice("App lock", listOf("Off", "PIN", "Pattern"), listOf("none", "pin", "pattern").indexOf(AppLock.kind).coerceAtLeast(0)) { onLock(it) }
+                Item(Icons.Default.History, Color(0xFFFCD34D), "History", "${browser.history.size} pages", onHistory)
+                Item(Icons.Default.Block, Color(0xFFFCA5A5), "Blocked sites", "${browser.banned.size} sites", onBanned)
+                Item(Icons.Default.DeleteSweep, Color(0xFFD8B4FE), "Clear browsing data", "History, cookies and cache", onClear)
+            }
+            Group("About") {
+                AboutCard()
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(title: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+        Text(title, style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+@Composable
+fun HistoryList(browser: Browser, onBack: () -> Unit, onOpen: (String) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    Header("History", onBack)
+    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search history") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = CircleShape)
+    val days = browser.history.filter { it.title.contains(query, true) || it.url.contains(query, true) }.groupBy {
+        if (it.time == 0L) "Earlier" else DateUtils.getRelativeTimeSpanString(it.time, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS).toString()
+    }
+    if (days.isEmpty()) Text("No history", Modifier.padding(12.dp))
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        days.forEach { (day, visits) ->
+            item { Text(day, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.primary) }
+            items(visits) { visit ->
+                val clock = if (visit.time == 0L) "" else android.text.format.DateFormat.getTimeFormat(LocalContext.current).format(visit.time) + " · "
+                Item(Icons.Default.Public, Color(0xFF93C5FD), visit.title.ifBlank { pretty(visit.url) }, clock + Uri.parse(visit.url).host.orEmpty(), { onOpen(visit.url) }) {
+                    IconButton({ browser.removeVisit(visit) }) { Icon(Icons.Default.Close, "Delete") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BannedList(browser: Browser, onBack: () -> Unit) {
+    var input by remember { mutableStateOf("") }
+    Header("Blocked sites (${browser.banned.size})", onBack)
+    OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(), placeholder = { Text("example.com") }, singleLine = true, shape = CircleShape,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { browser.ban(input); input = "" }),
+        )
+    if (browser.tab.url.startsWith("http")) TextButton({ browser.ban(browser.tab.url) }) { Text("Block ${Uri.parse(browser.tab.url).host}") }
+    if (browser.banned.isEmpty()) Text("No blocked sites", Modifier.padding(12.dp))
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        items(browser.banned.toList()) { host ->
+            Item(Icons.Default.Block, Color(0xFFFCA5A5), host, "Includes all subdomains", {}) {
+                TextButton({ browser.unban(host) }) { Text("Unblock") }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ThemePicker(browser: Browser) {
+    val pager = rememberPagerState { 4 }
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Column(Modifier.padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Theme", Modifier.align(Alignment.Start).padding(start = 16.dp, bottom = 10.dp), style = MaterialTheme.typography.labelLarge)
+            HorizontalPager(pager) { page ->
+                Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+                    for (i in page * 4 until page * 4 + 4) {
+                        val palette = palettes[i]
+                        val selected = ThemeState.index == i
+                        Canvas(
+                            Modifier.size(64.dp)
+                                .clip(CircleShape)
+                                .border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                .clickable {
+                                    ThemeState.index = i
+                                    browser.prefs.edit().putInt("theme", i).apply()
+                                }
+                        ) {
+                            drawRect(palette.primary, size = Size(size.width, size.height / 2))
+                            drawRect(palette.secondary, Offset(0f, size.height / 2), Size(size.width / 2, size.height / 2))
+                            drawRect(palette.tertiary, Offset(size.width / 2, size.height / 2), Size(size.width / 2, size.height / 2))
+                            drawLine(Color.Black, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 3f)
+                            drawLine(Color.Black, Offset(size.width / 2, size.height / 2), Offset(size.width / 2, size.height), 3f)
+                        }
+                    }
+                }
+            }
+            Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
+                repeat(4) {
+                    Box(Modifier.size(8.dp).background(if (pager.currentPage == it) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline, CircleShape))
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,401 @@
+package com.fourcollective.orbit
+
+import android.content.Intent
+import android.net.Uri
+import android.view.ViewGroup
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+
+private enum class Panel { None, Search, Nav, Tabs, Settings, History, Downloads, Banned }
+
+@Composable
+fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
+    val context = LocalContext.current
+    val focus = LocalFocusManager.current
+    val browser = remember { Browser(context) }
+    val tab = browser.tab
+    var panel by remember { mutableStateOf(Panel.None) }
+    var query by remember { mutableStateOf("") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
+        if (it != null) browser.searchImage(it)
+    }
+
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    fun close() {
+        keyboardController?.hide()
+        panel = Panel.None
+        focus.clearFocus()
+    }
+
+    fun go(input: String) {
+        browser.open(input)
+        query = ""
+        close()
+    }
+
+    fun share() {
+        if (tab.url.isEmpty()) return
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, tab.url)
+        context.startActivity(Intent.createChooser(send, null))
+    }
+
+    val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (android.os.Build.VERSION.SDK_INT >= 33) notify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    val storage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (android.os.Build.VERSION.SDK_INT < 29) storage.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    }
+
+    LaunchedEffect(incoming) {
+        if (incoming != null) {
+            go(incoming)
+            onConsumed()
+        }
+    }
+
+    fun backPanel() {
+        when (panel) {
+            Panel.Settings, Panel.Downloads, Panel.Tabs -> {
+                focus.clearFocus()
+                panel = Panel.Nav
+            }
+            Panel.History, Panel.Banned -> panel = Panel.Settings
+            else -> close()
+        }
+    }
+
+    var pressed by remember { mutableStateOf(0L) }
+    BackHandler(enabled = panel == Panel.None && !tab.canBack && tab.parent == null) {
+        val now = System.currentTimeMillis()
+        if (now - pressed < 2000) (context as android.app.Activity).finish()
+        else {
+            pressed = now
+            Notice.show("Press back again to exit")
+        }
+    }
+
+    BackHandler(enabled = panel != Panel.None || tab.canBack || tab.parent != null) {
+        if (panel != Panel.None) backPanel() else browser.back()
+    }
+
+    LaunchedEffect(Updates.tick) {
+        Updates.check(context)
+    }
+
+    LaunchedEffect(browser.openLink) {
+        browser.openLink?.let {
+            browser.openLink = null
+            go(it)
+        }
+    }
+
+    val root = LocalView.current
+    LaunchedEffect(panel) {
+        if (panel != Panel.None) {
+            tab.web.clearFocus()
+            root.requestFocus()
+        }
+    }
+
+    var lockFlow by remember { mutableStateOf<String?>(null) }
+
+    var searching by remember { mutableStateOf(false) }
+    LaunchedEffect(panel) {
+        if (panel == Panel.Search) searching = true
+        else if (searching) {
+            delay(400)
+            searching = false
+        }
+    }
+
+    BackHandler(enabled = browser.fullscreen != null) { browser.exitFullscreen() }
+
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val slide = browser.slide
+        val progress = remember { Animatable(0f) }
+        LaunchedEffect(slide) {
+            if (slide != null) {
+                listOf(slide.from, slide.to).forEach { it.view.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null) }
+                progress.snapTo(0f)
+                progress.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
+                progress.snapTo(0f)
+                listOf(slide.from, slide.to).forEach { it.view.setLayerType(android.view.View.LAYER_TYPE_NONE, null) }
+                browser.slide = null
+            }
+        }
+        val alive = browser.tabs.filter { it.group.isNotEmpty() && it != tab && it != slide?.from }
+        (alive + listOfNotNull(slide?.from) + tab).forEach { page ->
+            key(page) {
+                AndroidView(
+                    factory = { page.view.also { (it.parent as? ViewGroup)?.removeView(it) } },
+                    modifier = Modifier.fillMaxSize().systemBarsPadding()
+                        .then(if (searching || panel == Panel.Search) Modifier else Modifier.imePadding())
+                        .graphicsLayer {
+                            val s = browser.slide
+                            val p = progress.value
+                            if (page != browser.tab && page != s?.from) { alpha = 0f }
+                            else if (s != null) {
+                                val leaving = page == s.from
+                                translationY = if (leaving) -s.dir * p * size.height else s.dir * (1 - p) * size.height
+                                val scale = if (leaving) 1f - 0.1f * p else 0.9f + 0.1f * p
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                        }
+                )
+            }
+        }
+
+        val last = remember { arrayOf(Panel.Nav) }
+        if (panel != Panel.None) last[0] = panel
+        val shown = last[0]
+        val open = panel == shown
+
+        AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable { close() })
+        }
+        val top = shown == Panel.Search
+        AnimatedVisibility(
+            open,
+            Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter),
+            enter = if (top) fadeIn(tween(90)) else slideInVertically(tween(200)) { it } + fadeIn(),
+            exit = if (top) fadeOut(tween(90)) else slideOutVertically(tween(160)) { it } + fadeOut()
+        ) {
+            Column {
+                val found = browser.video
+                if (shown == Panel.Nav) {
+                    Row(Modifier.padding(start = 16.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
+                        if (found != null) Action(Icons.Default.Download, "Download video", false) { browser.saveVideo(found) }
+                        if (browser.desktop) Action(Icons.Default.Code, "Inspect element", false) { browser.inspect() }
+                    }
+                }
+                Sheet(shown, onClose = { close() }) {
+                    when (shown) {
+                        Panel.Search -> {
+                            val requester = remember { FocusRequester() }
+                            val keyboard = LocalSoftwareKeyboardController.current
+                            val view = LocalView.current
+                            LaunchedEffect(Unit) {
+                                tab.web.clearFocus()
+                                view.requestFocus()
+                                delay(100)
+                                requester.requestFocus()
+                                keyboard?.show()
+                            }
+                            var field by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Action(Icons.Default.Add, "Search by image", false) { picker.launch("image/*"); close() }
+                                Spacer(Modifier.width(8.dp))
+                                TextField(
+                                    value = field,
+                                    onValueChange = { field = it; query = it.text },
+                                    modifier = Modifier.weight(1f).focusRequester(requester),
+                                    placeholder = { Text("Search or enter address") },
+                                    singleLine = true,
+                                    shape = CircleShape,
+                                    colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                                    keyboardActions = KeyboardActions(onGo = { go(query) })
+                                )
+                            }
+                            Suggestions(browser, query, { query = it; field = TextFieldValue(it, TextRange(it.length)) }) { go(it) }
+                        }
+                        Panel.Nav -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            UrlCard(tab.url, { browser.copy(it) }) { go(it) }
+                            NetworkCards()
+                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                                Action(Icons.Default.Settings, "Settings") { panel = Panel.Settings }
+                                Action(Icons.Default.Download, "Downloads") { panel = Panel.Downloads }
+                                Action(Icons.Default.Translate, "Translate") { browser.translate() }
+                                Action(if (browser.adblock) Icons.Default.Shield else Icons.Default.GppBad, "Ad block") { browser.toggleAds() }
+                                Action(Icons.Default.FilterNone, "Tab (${browser.tabs.size})", true, { browser.tabRect = it }) { tab.snap(); panel = Panel.Tabs }
+                            }
+                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                                Action(Icons.AutoMirrored.Filled.ArrowBack, "Back") { browser.back() }
+                                Action(Icons.AutoMirrored.Filled.ArrowForward, "Forward") { browser.forward() }
+                                Action(Icons.Default.Refresh, "Reload") { tab.web.reload() }
+                                Action(Icons.Default.Home, "Home") { browser.goHome() }
+                                Action(Icons.Default.Share, "Share") { share(); close() }
+                            }
+                        }
+                        Panel.Settings -> SettingsList(browser, { panel = Panel.History }, { panel = Panel.Banned }, { choice ->
+                            val current = listOf("none", "pin", "pattern").indexOf(AppLock.kind)
+                            if (choice != current) lockFlow = if (choice == 0) "off" else if (AppLock.kind != "none") "off" else listOf("", "pin", "pattern")[choice]
+                        }) { browser.clearData(); close() }
+                        Panel.History -> HistoryList(browser, { panel = Panel.Settings }) { go(it) }
+                        Panel.Banned -> BannedList(browser) { panel = Panel.Settings }
+                        Panel.Tabs -> TabsPage(browser, { backPanel() }) { close() }
+                        Panel.Downloads -> DownloadsPage(browser) { close() }
+                        else -> {}
+                    }
+                }
+            }
+        }
+
+        browser.preview?.let { job ->
+            BackHandler { browser.preview = null }
+            Preview(Uri.parse(job.uri), job.name, job.mime) { browser.preview = null }
+        }
+
+        browser.media?.let { item ->
+            val kind = if (item.video) "video" else "image"
+            fun act(block: () -> Unit) {
+                block()
+                browser.media = null
+            }
+            AlertDialog(
+                onDismissRequest = { browser.media = null },
+                confirmButton = {},
+                title = { Text(item.url, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 14.sp) },
+                text = {
+                    Column {
+                        Entry("Download $kind", "") { act { browser.save(item.url) } }
+                        Entry("Copy URL", "") { act { browser.copy(item.url) } }
+                        Entry("Search $kind with Google Lens", "") { act { browser.lens(item) } }
+                    }
+                }
+            )
+        }
+
+        AnimatedVisibility(panel == Panel.None, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+            Orb(browser, tab.progress, onTap = { panel = Panel.Search }, onHold = { browser.findVideo(); panel = Panel.Nav }, onSwipe = { browser.swipe(it) })
+        }
+
+        lockFlow?.let { mode ->
+            BackHandler { lockFlow = null }
+            LockFlow(mode) { lockFlow = null }
+        }
+
+        var tutorial by remember { mutableStateOf(!browser.prefs.getBoolean("tutorial", false)) }
+        if (tutorial && !AppLock.locked) {
+            Tutorial(browser, panel == Panel.Search, panel == Panel.Nav, panel == Panel.Tabs, panel != Panel.None, { close() }) {
+                browser.prefs.edit().putBoolean("tutorial", true).apply()
+                tutorial = false
+            }
+        }
+
+        if (AppLock.locked) {
+            BackHandler { (context as android.app.Activity).finish() }
+            LockScreen { AppLock.locked = false }
+        }
+
+        NoticeHost(browser)
+    }
+}
+
+@Composable
+private fun Sheet(panel: Panel, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val density = LocalDensity.current
+    val max = LocalConfiguration.current.screenHeightDp.dp * 0.9f
+    var height by remember(panel) { mutableStateOf<Dp?>(null) }
+    var measured by remember { mutableStateOf(0.dp) }
+    Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(
+            Modifier.fillMaxWidth().systemBarsPadding()
+                .then(if (panel == Panel.Search) Modifier.heightIn(max = 420.dp) else Modifier.imePadding())
+                .then(if (panel == Panel.Search) Modifier else height?.let { Modifier.height(it) } ?: Modifier.heightIn(max = 560.dp).animateContentSize())
+                .onSizeChanged { measured = with(density) { it.height.toDp() } }
+                .padding(horizontal = 16.dp).padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (panel != Panel.Search) {
+                Box(
+                    Modifier.fillMaxWidth().height(28.dp).pointerInput(panel) {
+                        detectVerticalDragGestures(
+                            onDragStart = { height = measured },
+                            onDragEnd = { if ((height ?: max) < 130.dp) onClose() }
+                        ) { change, amount ->
+                            change.consume()
+                            height = ((height ?: measured) - with(density) { amount.toDp() }).coerceIn(100.dp, max)
+                        }
+                    },
+                    Alignment.Center
+                ) {
+                    Box(Modifier.size(36.dp, 4.dp).background(MaterialTheme.colorScheme.outline, CircleShape))
+                }
+            } else Spacer(Modifier.height(4.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Action(icon: ImageVector, label: String, named: Boolean = true, onPlaced: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        FilledTonalIconButton(
+            onClick = onClick,
+            modifier = Modifier.size(52.dp).then(if (onPlaced != null) Modifier.onGloballyPositioned { onPlaced(it.boundsInRoot()) } else Modifier)
+        ) {
+            Icon(icon, contentDescription = label)
+        }
+        if (named) Text(label, Modifier.width(64.dp), fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun Entry(title: String, subtitle: String, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp)) {
+        Text(title.ifBlank { subtitle }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
