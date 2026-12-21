@@ -121,12 +121,9 @@ fun AboutCard() {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Default.SystemUpdate, null, tint = if (available) yellow else MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Updates", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text("Version $version", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                 when (Updates.state) {
-                    "latest" -> {
-                        Tag("Up to date", green)
-                        Tag("v$version", MaterialTheme.colorScheme.outline)
-                    }
+                    "latest" -> Tag("Up to date", green)
                     "available" -> {
                         Tag("Update available", yellow)
                         Tag("v${Updates.tag}", yellow)

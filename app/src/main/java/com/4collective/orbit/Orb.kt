@@ -64,7 +64,7 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit, 
         val reach = with(LocalDensity.current) { 56.dp.toPx() }
         Box(
             Modifier
-                .offset { IntOffset((constraints.maxWidth - size).roundToInt(), ((constraints.maxHeight - size) / 2 + shown).roundToInt()) }
+                .offset { IntOffset((if (browser.orbSide == 0) constraints.maxWidth - size else 0f).roundToInt(), ((constraints.maxHeight - size) / 2 + shown).roundToInt()) }
                 .size(browser.orbSize.dp)
                 .onGloballyPositioned { browser.orbRect = it.boundsInRoot() }
                 .pointerInput(Unit) {

@@ -224,11 +224,13 @@ class Browser(private val context: Context) {
             for (i in 0 until array.length()) searches.add(array.getString(i))
         }
         current = this
+        loadLogins()
         restoreTabs()
         loadHosts()
     }
 
     fun saveTabs() {
+        tabs.forEach { rememberLogin(it.url) }
         val saved = tabs.filter { it.group != "Tutorial" && it.url.startsWith("http") }
         val array = JSONArray()
         saved.forEach { array.put(JSONObject().put("u", it.url).put("g", it.group).put("p", it.pinned).put("t", it.title)) }
@@ -500,18 +502,97 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
         searches.clear()
         saveSearches()
         saveHistory()
-        CookieManager.getInstance().removeAllCookies(null)
-        WebStorage.getInstance().deleteAllData()
         tabs.forEach {
             it.web.clearCache(true)
             it.web.clearHistory()
             it.web.clearFormData()
         }
-        toast("Browsing data cleared")
+        toast("History and cache cleared")
+    }
+
+    val logins = mutableStateMapOf<String, String>()
+
+    private fun saveLogins() {
+        prefs.edit().putString("logins", JSONObject(logins.toMap()).toString()).apply()
+    }
+
+    private fun loadLogins() {
+        runCatching {
+            val saved = JSONObject(prefs.getString("logins", "{}"))
+            val manager = CookieManager.getInstance()
+            saved.keys().forEach { host ->
+                val header = saved.getString(host)
+                logins[host] = header
+                val link = "https://$host"
+                val present = manager.getCookie(link).orEmpty().split("; ").map { it.substringBefore('=') }.toSet()
+                header.split("; ").filter { it.contains('=') && it.substringBefore('=') !in present }.forEach {
+                    manager.setCookie(link, "$it; Max-Age=31536000; Path=/; Secure")
+                }
+            }
+            manager.flush()
+        }
+    }
+
+    fun rememberLogin(url: String) {
+        if (!url.startsWith("http")) return
+        val host = Uri.parse(url).host ?: return
+        val header = CookieManager.getInstance().getCookie(url).orEmpty()
+        if (header.isBlank()) {
+            if (logins.remove(host) != null) saveLogins()
+            return
+        }
+        if (logins[host] == header) return
+        logins[host] = header
+        while (logins.size > 300) logins.remove(logins.keys.first())
+        saveLogins()
+    }
+
+    fun deleteLogin(host: String) {
+        val manager = CookieManager.getInstance()
+        val names = (logins[host].orEmpty().split("; ") + manager.getCookie("https://$host").orEmpty().split("; "))
+            .map { it.substringBefore('=') }.filter { it.isNotBlank() }.toSet()
+        val parts = host.split('.')
+        val domains = (0..(parts.size - 2).coerceAtLeast(0)).map { parts.drop(it).joinToString(".") }
+        names.forEach { name ->
+            manager.setCookie("https://$host", "$name=; Max-Age=0; Path=/")
+            domains.forEach { manager.setCookie("https://$host", "$name=; Domain=$it; Max-Age=0; Path=/") }
+        }
+        manager.flush()
+        WebStorage.getInstance().deleteOrigin("https://$host")
+        logins.remove(host)
+        saveLogins()
+        toast("Login data for $host deleted")
+    }
+
+    fun clearAllLogins() {
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
+        WebStorage.getInstance().deleteAllData()
+        logins.clear()
+        saveLogins()
+        toast("All login data deleted")
+    }
+
+    var orbSide by mutableStateOf(prefs.getInt("orbSide", 0))
+    var translateRect by mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
+    var trFrom by mutableStateOf(prefs.getString("trFrom", "auto").orEmpty())
+    var trTo by mutableStateOf(prefs.getString("trTo", "id").orEmpty())
+
+    fun moveOrb(side: Int) {
+        orbSide = side
+        prefs.edit().putInt("orbSide", side).apply()
+    }
+
+    fun setTranslate(from: String, to: String) {
+        trFrom = from
+        trTo = to
+        prefs.edit().putString("trFrom", from).putString("trTo", to).apply()
     }
 
     fun translate() {
-        if (tab.url.startsWith("http")) open("https://translate.google.com/translate?sl=auto&tl=id&u=${Uri.encode(tab.url)}")
+        val current = Uri.parse(tab.url)
+        val source = if (current.host == "translate.google.com") current.getQueryParameter("u") ?: tab.url else tab.url
+        if (source.startsWith("http")) open("https://translate.google.com/translate?sl=$trFrom&tl=$trTo&u=${Uri.encode(source)}")
     }
 
     fun searchImage(uri: Uri) {
@@ -613,6 +694,7 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
             override fun onPageFinished(view: WebView, url: String) {
                 if (!url.startsWith("http")) return
                 CookieManager.getInstance().flush()
+                rememberLogin(url)
                 saveTabs()
                 if (adblock) view.evaluateJavascript(HIDE_ADS, null)
                 history.removeAll { it.url == url }

@@ -126,7 +126,7 @@ fun Item(icon: ImageVector, tint: Color, title: String, subtitle: String, onClic
 }
 
 @Composable
-fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, onLock: (Int) -> Unit, onClear: () -> Unit) {
+fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, onLogins: () -> Unit, onLock: (Int) -> Unit, onClear: () -> Unit) {
     LazyColumn {
         item {
             Text("Settings", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.headlineMedium)
@@ -142,6 +142,7 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
             Group("Appearance") {
                 ThemePicker(browser)
                 OrbSettings(browser)
+                Choice("Orb position", listOf("Middle right (default)", "Middle left"), browser.orbSide) { browser.moveOrb(it) }
                 Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                         Text("Orb size: ${browser.orbSize}")
@@ -155,8 +156,9 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
             Group("Privacy") {
                 Choice("App lock", listOf("Off", "PIN", "Pattern"), listOf("none", "pin", "pattern").indexOf(AppLock.kind).coerceAtLeast(0)) { onLock(it) }
                 Item(Icons.Default.History, Color(0xFFFCD34D), "History", "${browser.history.size} pages", onHistory)
+                Item(Icons.Default.Key, Color(0xFFA5B4FC), "Login data", "${browser.logins.size} sites", onLogins)
                 Item(Icons.Default.Block, Color(0xFFFCA5A5), "Blocked sites", "${browser.banned.size} sites", onBanned)
-                Item(Icons.Default.DeleteSweep, Color(0xFFD8B4FE), "Clear browsing data", "History, cookies and cache", onClear)
+                Item(Icons.Default.DeleteSweep, Color(0xFFD8B4FE), "Clear browsing data", "History and cache. Logins are kept", onClear)
             }
             Group("About") {
                 AboutCard()
@@ -248,6 +250,55 @@ fun ThemePicker(browser: Browser) {
                 repeat(4) {
                     Box(Modifier.size(8.dp).background(if (pager.currentPage == it) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline, CircleShape))
                 }
+            }
+        }
+    }
+}
+
+val languages = listOf(
+    "auto" to "Detect language", "en" to "English", "id" to "Indonesian", "es" to "Spanish", "fr" to "French", "de" to "German",
+    "pt" to "Portuguese", "ru" to "Russian", "ar" to "Arabic", "hi" to "Hindi", "zh-CN" to "Chinese (Simplified)", "ja" to "Japanese",
+    "ko" to "Korean", "tr" to "Turkish", "it" to "Italian", "nl" to "Dutch", "th" to "Thai", "vi" to "Vietnamese", "ms" to "Malay"
+)
+
+@Composable
+fun TranslatePage(browser: Browser, onBack: () -> Unit, onRun: () -> Unit) {
+    val targets = languages.drop(1)
+    Page("Translate", onBack) {
+        LazyColumn {
+            item {
+                Group("Languages") {
+                    Choice("Translate from", languages.map { it.second }, languages.indexOfFirst { it.first == browser.trFrom }.coerceAtLeast(0)) {
+                        browser.setTranslate(languages[it].first, browser.trTo)
+                    }
+                    Choice("Translate to", targets.map { it.second }, targets.indexOfFirst { it.first == browser.trTo }.coerceAtLeast(0)) {
+                        browser.setTranslate(browser.trFrom, targets[it].first)
+                    }
+                }
+                FilledTonalButton(onRun, Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                    Icon(Icons.Default.Translate, null)
+                    Text("  Translate this page")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LoginList(browser: Browser, onBack: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { Header("Login data (${browser.logins.size})", onBack) }
+        if (browser.logins.isNotEmpty()) TextButton({ browser.clearAllLogins() }) { Text("Delete all") }
+    }
+    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search websites") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = CircleShape)
+    val sites = browser.logins.keys.filter { it.contains(query, true) }.sorted()
+    if (sites.isEmpty()) Text("No saved logins", Modifier.padding(12.dp))
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        items(sites) { host ->
+            val count = browser.logins[host].orEmpty().split("; ").count { it.contains('=') }
+            Item(Icons.Default.Key, Color(0xFFA5B4FC), host, "$count cookies", {}) {
+                IconButton({ browser.deleteLogin(host) }) { Icon(Icons.Default.Close, "Delete") }
             }
         }
     }

@@ -32,6 +32,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -63,7 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
-private enum class Panel { None, Search, Nav, Tabs, Settings, History, Downloads, Banned }
+private enum class Panel { None, Search, Nav, Tabs, Settings, History, Downloads, Banned, Logins, Translate }
 
 @Composable
 fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
@@ -116,11 +120,11 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
 
     fun backPanel() {
         when (panel) {
-            Panel.Settings, Panel.Downloads, Panel.Tabs -> {
+            Panel.Settings, Panel.Downloads, Panel.Tabs, Panel.Translate -> {
                 focus.clearFocus()
                 panel = Panel.Nav
             }
-            Panel.History, Panel.Banned -> panel = Panel.Settings
+            Panel.History, Panel.Banned, Panel.Logins -> panel = Panel.Settings
             else -> close()
         }
     }
@@ -267,7 +271,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                                 Action(Icons.Default.Settings, "Settings") { panel = Panel.Settings }
                                 Action(Icons.Default.Download, "Downloads") { panel = Panel.Downloads }
-                                Action(Icons.Default.Translate, "Translate") { browser.translate() }
+                                Action(Icons.Default.Translate, "Translate", true, { browser.translateRect = it }, { panel = Panel.Translate }) { browser.translate() }
                                 Action(if (browser.adblock) Icons.Default.Shield else Icons.Default.GppBad, "Ad block") { browser.toggleAds() }
                                 Action(Icons.Default.FilterNone, "Tab (${browser.tabs.size})", true, { browser.tabRect = it }) { tab.snap(); panel = Panel.Tabs }
                             }
@@ -279,12 +283,17 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                 Action(Icons.Default.Share, "Share") { share(); close() }
                             }
                         }
-                        Panel.Settings -> SettingsList(browser, { panel = Panel.History }, { panel = Panel.Banned }, { choice ->
+                        Panel.Settings -> SettingsList(browser, { panel = Panel.History }, { panel = Panel.Banned }, { panel = Panel.Logins }, { choice ->
                             val current = listOf("none", "pin", "pattern").indexOf(AppLock.kind)
                             if (choice != current) lockFlow = if (choice == 0) "off" else if (AppLock.kind != "none") "off" else listOf("", "pin", "pattern")[choice]
                         }) { browser.clearData(); close() }
                         Panel.History -> HistoryList(browser, { panel = Panel.Settings }) { go(it) }
                         Panel.Banned -> BannedList(browser) { panel = Panel.Settings }
+                        Panel.Logins -> LoginList(browser) { panel = Panel.Settings }
+                        Panel.Translate -> TranslatePage(browser, { close() }) {
+                            browser.translate()
+                            close()
+                        }
                         Panel.Tabs -> TabsPage(browser, { backPanel() }) { close() }
                         Panel.Downloads -> DownloadsPage(browser) { close() }
                         else -> {}
@@ -329,7 +338,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
 
         var tutorial by remember { mutableStateOf(!browser.prefs.getBoolean("tutorial", false)) }
         if (tutorial && !AppLock.locked) {
-            Tutorial(browser, panel == Panel.Search, panel == Panel.Nav, panel == Panel.Tabs, panel != Panel.None, { close() }) {
+            Tutorial(browser, panel == Panel.Search, panel == Panel.Nav, panel == Panel.Tabs, panel == Panel.Translate, panel != Panel.None, { close() }) {
                 browser.prefs.edit().putBoolean("tutorial", true).apply()
                 tutorial = false
             }
@@ -380,14 +389,26 @@ private fun Sheet(panel: Panel, onClose: () -> Unit, content: @Composable Column
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Action(icon: ImageVector, label: String, named: Boolean = true, onPlaced: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null, onClick: () -> Unit) {
+private fun Action(icon: ImageVector, label: String, named: Boolean = true, onPlaced: ((androidx.compose.ui.geometry.Rect) -> Unit)? = null, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val position = if (onPlaced != null) Modifier.onGloballyPositioned { onPlaced(it.boundsInRoot()) } else Modifier
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        FilledTonalIconButton(
-            onClick = onClick,
-            modifier = Modifier.size(52.dp).then(if (onPlaced != null) Modifier.onGloballyPositioned { onPlaced(it.boundsInRoot()) } else Modifier)
-        ) {
+        if (onLong == null) FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(52.dp).then(position)) {
             Icon(icon, contentDescription = label)
+        } else Surface(
+            Modifier.size(52.dp).then(position).combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLong()
+                }
+            ),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer
+        ) {
+            Box(Modifier.fillMaxSize(), Alignment.Center) { Icon(icon, contentDescription = label, tint = MaterialTheme.colorScheme.onSecondaryContainer) }
         }
         if (named) Text(label, Modifier.width(64.dp), fontSize = 11.sp, maxLines = 1, textAlign = TextAlign.Center)
     }

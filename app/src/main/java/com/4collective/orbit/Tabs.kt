@@ -44,6 +44,7 @@ private fun tint(group: String) = colors[(group.hashCode() and 0x7FFFFFFF) % col
 fun TabsPage(browser: Browser, onExit: () -> Unit, onBack: () -> Unit) {
     var opened by remember { mutableStateOf("") }
     var shownGroup by remember { mutableStateOf("") }
+    var renaming by remember { mutableStateOf<String?>(null) }
     if (opened.isNotEmpty()) shownGroup = opened
     var origin by remember { mutableStateOf(TransformOrigin.Center) }
     var container by remember { mutableStateOf(Rect.Zero) }
@@ -123,13 +124,38 @@ fun TabsPage(browser: Browser, onExit: () -> Unit, onBack: () -> Unit) {
                             }
                     ) {
                         if (entry is Tab) TabCard(browser, entry, groups, { fresh() }, selected) { pick(entry) }
-                        else GroupCard(browser, entry as String) {
+                        else GroupCard(browser, entry as String, { renaming = entry }) {
                             bounds[entry]?.let { origin = TransformOrigin((it.center.x - container.left) / container.width, (it.center.y - container.top) / container.height) }
                             opened = entry
                         }
                     }
                 }
             }
+        }
+
+        renaming?.let { old ->
+            var name by remember(old) { mutableStateOf(old) }
+            AlertDialog(
+                onDismissRequest = { renaming = null },
+                title = { Text("Rename group") },
+                text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+                confirmButton = {
+                    TextButton({
+                        val value = name.trim()
+                        when {
+                            value.isEmpty() || value == "Tutorial" -> Notice.show("Enter a valid group name")
+                            value != old && value in groups -> Notice.show("A group with this name already exists")
+                            else -> {
+                                browser.tabs.filter { it.group == old }.forEach { it.group = value }
+                                if (opened == old) opened = value
+                                if (shownGroup == old) shownGroup = value
+                                renaming = null
+                            }
+                        }
+                    }) { Text("Save") }
+                },
+                dismissButton = { TextButton({ renaming = null }) { Text("Cancel") } }
+            )
         }
 
         AnimatedVisibility(
@@ -144,11 +170,11 @@ fun TabsPage(browser: Browser, onExit: () -> Unit, onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton({ opened = "" }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                         Box(Modifier.size(12.dp).background(tint(shownGroup), CircleShape))
-                        Text("${members.size} tabs", Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.titleMedium)
+                        Text("$shownGroup · ${members.size} tabs", Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.titleMedium)
                         IconButton({ browser.newTab().group = shownGroup }) { Icon(Icons.Default.Add, "New tab in group") }
                         Box {
                             IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Menu") }
-                            DropdownMenu(menu, { menu = false }) { GroupOptions(browser, members) { menu = false } }
+                            DropdownMenu(menu, { menu = false }) { GroupOptions(browser, members, { renaming = shownGroup }) { menu = false } }
                         }
                     }
                     LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -161,9 +187,10 @@ fun TabsPage(browser: Browser, onExit: () -> Unit, onBack: () -> Unit) {
 }
 
 @Composable
-private fun GroupOptions(browser: Browser, members: List<Tab>, done: () -> Unit) {
+private fun GroupOptions(browser: Browser, members: List<Tab>, onRename: () -> Unit, done: () -> Unit) {
     val pinned = members.any { it.pinned }
     val muted = members.isNotEmpty() && members.all { it.muted }
+    Option("Rename group") { onRename(); done() }
     Option(if (pinned) "Unpin group" else "Pin group") { members.forEach { it.pinned = !pinned }; done() }
     Option(if (muted) "Unmute group" else "Mute group") { members.forEach { browser.mute(it, !muted) }; done() }
     Option("Copy all URLs") { browser.copy(members.joinToString("\n") { it.url }); done() }
@@ -220,7 +247,7 @@ private fun TabCard(browser: Browser, item: Tab, groups: List<String>, fresh: ()
 }
 
 @Composable
-private fun GroupCard(browser: Browser, group: String, onOpen: () -> Unit) {
+private fun GroupCard(browser: Browser, group: String, onRename: () -> Unit, onOpen: () -> Unit) {
     val members = browser.tabs.filter { it.group == group }
     val pinned = members.any { it.pinned }
     val muted = members.isNotEmpty() && members.all { it.muted }
@@ -228,7 +255,7 @@ private fun GroupCard(browser: Browser, group: String, onOpen: () -> Unit) {
         "$group · ${members.size}", tint(group), pinned, muted,
         onClick = onOpen,
         onClose = { members.forEach { browser.close(it) } },
-        menu = { done -> GroupOptions(browser, members, done) }
+        menu = { done -> GroupOptions(browser, members, onRename, done) }
     ) {
         Column(Modifier.padding(4.dp), Arrangement.spacedBy(4.dp)) {
             for (row in 0..1) Row(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {

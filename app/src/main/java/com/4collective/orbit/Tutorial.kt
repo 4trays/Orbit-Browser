@@ -32,6 +32,8 @@ private class Step(val title: String, val body: String, val info: Boolean = fals
 private val steps = listOf(
     Step("Tap the orb", "Tap the orb once to open the search bar. Try it now."),
     Step("Hold the orb", "Press and hold the orb to open the navigation card. Try it now."),
+    Step("Translate pages", "Hold the translate button to choose the languages. A single tap translates the page. Try holding it now."),
+    Step("Go back", "Press the back button on your phone to return to the navigation card."),
     Step("Open your tabs", "Tap the tabs button in the navigation card."),
     Step("Tab groups", "Tabs can be grouped: hold a tab and drop it on another one. Grouped tabs keep playing in the background.", true),
     Step("Slide up", "Slide the orb up to open the next page of the group."),
@@ -40,7 +42,7 @@ private val steps = listOf(
 )
 
 @Composable
-fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: Boolean, panelOpen: Boolean, closePanels: () -> Unit, onFinish: () -> Unit) {
+fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: Boolean, translateOpen: Boolean, panelOpen: Boolean, closePanels: () -> Unit, onFinish: () -> Unit) {
     var step by remember { mutableStateOf(0) }
     var card by remember { mutableStateOf(Rect.Zero) }
     val origin = remember { browser.tab }
@@ -64,17 +66,26 @@ fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: 
         if (step == 1 && navOpen) {
             delay(500)
             step = 2
+        } else if (step == 3 && navOpen) {
+            delay(400)
+            step = 4
+        }
+    }
+    LaunchedEffect(translateOpen) {
+        if (step == 2 && translateOpen) {
+            delay(500)
+            step = 3
         }
     }
     LaunchedEffect(tabsOpen) {
-        if (step == 2 && tabsOpen) {
+        if (step == 4 && tabsOpen) {
             delay(400)
             baseline = browser.startDemo()
             step = 3
         }
     }
     LaunchedEffect(browser.tab) {
-        if ((step == 4 || step == 5) && browser.tab != baseline && browser.tab.group == "Tutorial") {
+        if ((step == 6 || step == 7) && browser.tab != baseline && browser.tab.group == "Tutorial") {
             baseline = browser.tab
             delay(700)
             step++
@@ -84,8 +95,9 @@ fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: 
     Box(Modifier.fillMaxSize()) {
         Canvas(Modifier.fillMaxSize()) {
             val target = when {
-                step == 2 && navOpen -> browser.tabRect
-                step == 3 || step == 6 || panelOpen -> Rect.Zero
+                step == 2 && navOpen -> browser.translateRect
+                step == 4 && navOpen -> browser.tabRect
+                step == 3 || step == 5 || step == 8 || panelOpen -> Rect.Zero
                 else -> browser.orbRect
             }
             if (target == Rect.Zero) {
@@ -103,12 +115,13 @@ fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: 
             drawCircle(white, radius * 1.25f, center, style = Stroke(3f))
             drawCircle(white.copy(alpha = 1f - pulse), radius * (1.25f + 0.45f * pulse), center, style = Stroke(4f))
             if (step == 1) drawArc(white, -90f, 360f * pulse, false, Offset(center.x - radius * 1.45f, center.y - radius * 1.45f), Size(radius * 2.9f, radius * 2.9f), style = Stroke(6f, cap = StrokeCap.Round))
-            if (step < 4) {
-                val down = step == 2
-                val start = Offset(if (down) card.left + 70.dp.toPx() else card.right - 70.dp.toPx(), card.bottom + 6.dp.toPx())
-                val end = if (down) Offset(center.x, center.y - radius * 1.5f) else Offset(center.x - radius * 1.5f, center.y)
+            if (step < 6) {
+                val down = step == 2 || step == 4
+                val leftSide = !down && center.x < size.width / 2
+                val start = Offset(if (down || leftSide) card.left + 70.dp.toPx() else card.right - 70.dp.toPx(), card.bottom + 6.dp.toPx())
+                val end = if (down) Offset(center.x, center.y - radius * 1.5f) else if (leftSide) Offset(center.x + radius * 1.5f, center.y) else Offset(center.x - radius * 1.5f, center.y)
                 val first = if (down) Offset(start.x, start.y + 120.dp.toPx()) else Offset(start.x, end.y)
-                val second = if (down) Offset(end.x, end.y - 120.dp.toPx()) else Offset(end.x - 90.dp.toPx(), end.y)
+                val second = if (down) Offset(end.x, end.y - 120.dp.toPx()) else if (leftSide) Offset(end.x + 90.dp.toPx(), end.y) else Offset(end.x - 90.dp.toPx(), end.y)
                 val path = Path().apply {
                     moveTo(start.x, start.y)
                     cubicTo(first.x, first.y, second.x, second.y, end.x, end.y)
@@ -117,7 +130,7 @@ fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: 
                 val angle = atan2(end.y - second.y, end.x - second.x)
                 for (side in listOf(-0.5f, 0.5f)) drawLine(white, end, Offset(end.x - 30f * cos(angle + side), end.y - 30f * sin(angle + side)), 5f, StrokeCap.Round)
             } else {
-                val active = if (step == 4) -1 else 1
+                val active = if (step == 6) -1 else 1
                 for (direction in listOf(-1, 1)) {
                     val on = direction == active
                     val gap = radius * 1.8f + if (on) 18.dp.toPx() * pulse else 0f
@@ -149,12 +162,12 @@ fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: 
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                     TextButton({ finish() }) { Text("Skip tutorial") }
                     if (steps[step].info) Button({
-                        if (step == 3) {
+                        if (step == 5) {
                             closePanels()
                             baseline = browser.tab
-                            step = 4
+                            step = 6
                         } else finish()
-                    }) { Text(if (step == 3) "Continue" else "Finish") }
+                    }) { Text(if (step == 5) "Continue" else "Finish") }
                     else Text("Waiting for you...", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

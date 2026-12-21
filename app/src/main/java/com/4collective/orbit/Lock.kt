@@ -13,6 +13,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -23,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
@@ -81,18 +83,24 @@ fun SecretInput(type: String, error: String, tick: Int = 0, onSecret: (String) -
 
 @Composable
 private fun PinPad(onSecret: (String) -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
     var pin by remember { mutableStateOf("") }
-    Row(Modifier.height(20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        repeat(pin.length) { Box(Modifier.size(14.dp).background(MaterialTheme.colorScheme.primary, CircleShape)) }
+    Row(Modifier.height(20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(4) { Box(Modifier.size(14.dp).background(if (it < pin.length) accent else Color.Transparent, CircleShape).border(1.5.dp, accent, CircleShape)) }
     }
-    val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "<", "0", "OK")
+    val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "<")
     for (row in keys.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         row.forEach { key ->
-            FilledTonalIconButton({
-                when {
-                    key == "<" -> pin = pin.dropLast(1)
-                    key == "OK" -> if (pin.length >= 4) { onSecret(pin); pin = "" }
-                    pin.length < 8 -> pin += key
+            if (key.isEmpty()) Spacer(Modifier.size(68.dp))
+            else FilledTonalIconButton({
+                if (key == "<") pin = pin.dropLast(1)
+                else if (pin.length < 4) {
+                    pin += key
+                    if (pin.length == 4) {
+                        val entered = pin
+                        pin = ""
+                        onSecret(entered)
+                    }
                 }
             }, Modifier.size(68.dp)) {
                 if (key == "<") Icon(Icons.AutoMirrored.Filled.Backspace, "Delete") else Text(key, style = MaterialTheme.typography.titleLarge)
@@ -195,7 +203,7 @@ fun LockFlow(mode: String, onDone: () -> Unit) {
     val type = if (mode == "off") AppLock.kind else mode
     val title = when {
         mode == "off" -> "Confirm to turn off App lock"
-        first == null -> if (type == "pin") "Create a PIN (4-8 digits)" else "Draw a new pattern"
+        first == null -> if (type == "pin") "Create a 4-digit PIN" else "Draw a new pattern"
         else -> "Confirm your ${if (type == "pin") "PIN" else "pattern"}"
     }
     Surface(Modifier.fillMaxSize()) {
