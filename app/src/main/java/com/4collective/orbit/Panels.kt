@@ -143,6 +143,8 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
                 ThemePicker(browser)
                 OrbSettings(browser)
                 Choice("Orb position", listOf("Middle right (default)", "Middle left"), browser.orbSide) { browser.moveOrb(it) }
+                Item(Icons.Default.Crop, Color(0xFF86EFAC), "Refresh area", "Where pull to refresh can start", { browser.editArea = "refresh" })
+                Item(Icons.Default.SwipeVertical, Color(0xFF93C5FD), "Orb swipe area", "Size of the slide zone around the orb", { browser.editArea = "orb" })
                 Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                         Text("Orb size: ${browser.orbSize}")
@@ -262,7 +264,7 @@ val languages = listOf(
 )
 
 @Composable
-fun TranslatePage(browser: Browser, onBack: () -> Unit, onRun: () -> Unit) {
+fun TranslatePage(browser: Browser, onBack: () -> Unit) {
     val targets = languages.drop(1)
     Page("Translate", onBack) {
         LazyColumn {
@@ -274,10 +276,6 @@ fun TranslatePage(browser: Browser, onBack: () -> Unit, onRun: () -> Unit) {
                     Choice("Translate to", targets.map { it.second }, targets.indexOfFirst { it.first == browser.trTo }.coerceAtLeast(0)) {
                         browser.setTranslate(browser.trFrom, targets[it].first)
                     }
-                }
-                FilledTonalButton(onRun, Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                    Icon(Icons.Default.Translate, null)
-                    Text("  Translate this page")
                 }
             }
         }

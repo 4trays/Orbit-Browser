@@ -62,11 +62,15 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit, 
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val size = with(LocalDensity.current) { browser.orbSize.dp.toPx() }
         val reach = with(LocalDensity.current) { 56.dp.toPx() }
+        val grouped = browser.tab.group.isNotEmpty() && browser.tabs.count { it.group == browser.tab.group } > 1
+        val areaWidth = if (grouped) maxOf(browser.swipeW, browser.orbSize) else browser.orbSize
+        val areaHeight = if (grouped) maxOf(browser.swipeH, browser.orbSize) else browser.orbSize
+        val width = with(LocalDensity.current) { areaWidth.dp.toPx() }
+        val height = with(LocalDensity.current) { areaHeight.dp.toPx() }
         Box(
             Modifier
-                .offset { IntOffset((if (browser.orbSide == 0) constraints.maxWidth - size else 0f).roundToInt(), ((constraints.maxHeight - size) / 2 + shown).roundToInt()) }
-                .size(browser.orbSize.dp)
-                .onGloballyPositioned { browser.orbRect = it.boundsInRoot() }
+                .offset { IntOffset((if (browser.orbSide == 0) constraints.maxWidth - width else 0f).roundToInt(), ((constraints.maxHeight - height) / 2).roundToInt()) }
+                .size(areaWidth.dp, areaHeight.dp)
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
@@ -105,11 +109,19 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit, 
                         }
                     }
                 },
-            contentAlignment = Alignment.Center
+            contentAlignment = if (browser.orbSide == 0) Alignment.CenterEnd else Alignment.CenterStart
         ) {
-            OrbFace(browser, browser.shape, Modifier.fillMaxSize())
-            if (loading) Canvas(Modifier.fillMaxSize()) { orbLoading(browser.loader, spin, progress) }
-            if (loading) Text("$progress", color = Color.White, fontSize = 11.sp)
+            Box(
+                Modifier
+                    .offset { IntOffset(0, shown.roundToInt()) }
+                    .size(browser.orbSize.dp)
+                    .onGloballyPositioned { browser.orbRect = it.boundsInRoot() },
+                Alignment.Center
+            ) {
+                OrbFace(browser, browser.shape, Modifier.fillMaxSize())
+                if (loading) Canvas(Modifier.fillMaxSize()) { orbLoading(browser.loader, spin, progress) }
+                if (loading) Text("$progress", color = Color.White, fontSize = 11.sp)
+            }
         }
     }
 }

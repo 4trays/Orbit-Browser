@@ -376,8 +376,7 @@ return{u:e.currentSrc||e.src,v:true,f:f||e.poster}}e=l.find(n=>n.tagName==='IMG'
 
     private fun lockRefresh(web: WebView, x: Float, y: Float) {
         val target = tabs.firstOrNull { it.web == web } ?: return
-        target.locked = false
-        if (y < 0.15f) return
+        if (target.locked) return
         val script = """(()=>{const v=window.visualViewport,d=document.scrollingElement||document.documentElement;let e=document.elementFromPoint($x*v.width,$y*v.height);
 for(;e&&e!==d&&e!==document.body;e=e.parentElement){const c=getComputedStyle(e);if(c.scrollSnapType!=='none'||/auto|scroll/.test(c.overflowY)&&e.scrollTop>0)return true}
 return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
@@ -422,11 +421,12 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
 
     fun newTab(load: Boolean = true): Tab {
         val web = WebView(context)
-        val view = SwipeRefreshLayout(context)
+        val view = RefreshLayout(context)
         val tab = Tab(web, view)
         setup(tab)
         view.addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         view.setOnChildScrollUpCallback { _, _ -> web.scrollY > 0 || tab.locked }
+        view.onDown = { x, y -> tab.locked = x < refreshX || x > refreshX + refreshW || y < refreshY || y > refreshY + refreshH }
         view.setOnRefreshListener { web.reload() }
         tabs.add(tab)
         index = tabs.lastIndex
@@ -573,6 +573,30 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
         toast("All login data deleted")
     }
 
+    var editArea by mutableStateOf<String?>(null)
+    var refreshX by mutableStateOf(prefs.getFloat("refreshX", 0f))
+    var refreshY by mutableStateOf(prefs.getFloat("refreshY", 0.12f))
+    var refreshW by mutableStateOf(prefs.getFloat("refreshW", 1f))
+    var refreshH by mutableStateOf(prefs.getFloat("refreshH", 0.38f))
+    var swipeW by mutableStateOf(prefs.getInt("swipeW", 0))
+    var swipeH by mutableStateOf(prefs.getInt("swipeH", 0))
+
+    fun saveRefreshArea(x: Float, y: Float, width: Float, height: Float) {
+        refreshX = x
+        refreshY = y
+        refreshW = width
+        refreshH = height
+        prefs.edit().putFloat("refreshX", x).putFloat("refreshY", y).putFloat("refreshW", width).putFloat("refreshH", height).apply()
+        toast("Refresh area saved")
+    }
+
+    fun saveSwipeArea(width: Int, height: Int) {
+        swipeW = width
+        swipeH = height
+        prefs.edit().putInt("swipeW", width).putInt("swipeH", height).apply()
+        toast("Orb swipe area saved")
+    }
+
     var orbSide by mutableStateOf(prefs.getInt("orbSide", 0))
     var translateRect by mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
     var trFrom by mutableStateOf(prefs.getString("trFrom", "auto").orEmpty())
@@ -591,7 +615,17 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
 
     fun translate() {
         val current = Uri.parse(tab.url)
-        val source = if (current.host == "translate.google.com") current.getQueryParameter("u") ?: tab.url else tab.url
+        val host = current.host.orEmpty()
+        val source = when {
+            host == "translate.google.com" -> current.getQueryParameter("u") ?: tab.url
+            host.endsWith(".translate.goog") -> {
+                val original = host.removeSuffix(".translate.goog").replace("--", "|").replace('-', '.').replace('|', '-')
+                val clean = current.buildUpon().authority(original).clearQuery()
+                current.queryParameterNames.filterNot { it.startsWith("_x_tr_") }.forEach { key -> current.getQueryParameters(key).forEach { clean.appendQueryParameter(key, it) } }
+                clean.build().toString()
+            }
+            else -> tab.url
+        }
         if (source.startsWith("http")) open("https://translate.google.com/translate?sl=$trFrom&tl=$trTo&u=${Uri.encode(source)}")
     }
 
@@ -692,6 +726,9 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
             }
 
             override fun onPageFinished(view: WebView, url: String) {
+                if (Uri.parse(url).host.orEmpty().endsWith(".translate.goog")) {
+                    view.evaluateJavascript("(()=>{const s=document.createElement('style');s.textContent='#gt-nvframe,.goog-te-banner-frame{display:none!important}html,body{margin-top:0!important;top:0!important}';document.documentElement.appendChild(s)})()", null)
+                }
                 if (!url.startsWith("http")) return
                 CookieManager.getInstance().flush()
                 rememberLogin(url)
@@ -743,5 +780,14 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
                 return true
             }
         }
+    }
+}
+
+class RefreshLayout(context: Context) : SwipeRefreshLayout(context) {
+    var onDown: (Float, Float) -> Unit = { _, _ -> }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && width > 0 && height > 0) onDown(event.x / width, event.y / height)
+        return super.dispatchTouchEvent(event)
     }
 }

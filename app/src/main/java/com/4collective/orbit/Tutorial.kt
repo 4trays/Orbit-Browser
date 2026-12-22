@@ -55,14 +55,14 @@ fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: 
         onFinish()
     }
 
-    LaunchedEffect(searchOpen) {
+    LaunchedEffect(searchOpen, step) {
         if (step == 0 && searchOpen) {
             delay(900)
             closePanels()
             step = 1
         }
     }
-    LaunchedEffect(navOpen) {
+    LaunchedEffect(navOpen, step) {
         if (step == 1 && navOpen) {
             delay(500)
             step = 2
@@ -71,20 +71,24 @@ fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: 
             step = 4
         }
     }
-    LaunchedEffect(translateOpen) {
+    LaunchedEffect(translateOpen, step) {
         if (step == 2 && translateOpen) {
             delay(500)
             step = 3
         }
     }
-    LaunchedEffect(tabsOpen) {
+    LaunchedEffect(tabsOpen, step) {
         if (step == 4 && tabsOpen) {
             delay(400)
             baseline = browser.startDemo()
             step = 3
         }
     }
-    LaunchedEffect(browser.tab) {
+    LaunchedEffect(browser.tab, step) {
+        if ((step == 6 || step == 7) && browser.tab.group != "Tutorial" && baseline in browser.tabs) {
+            browser.index = browser.tabs.indexOf(baseline)
+            return@LaunchedEffect
+        }
         if ((step == 6 || step == 7) && browser.tab != baseline && browser.tab.group == "Tutorial") {
             baseline = browser.tab
             delay(700)
@@ -163,8 +167,10 @@ fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: 
                     TextButton({ finish() }) { Text("Skip tutorial") }
                     if (steps[step].info) Button({
                         if (step == 5) {
+                            val demo = browser.tabs.firstOrNull { it.group == "Tutorial" } ?: browser.startDemo()
+                            browser.index = browser.tabs.indexOf(demo)
                             closePanels()
-                            baseline = browser.tab
+                            baseline = demo
                             step = 6
                         } else finish()
                     }) { Text(if (step == 5) "Continue" else "Finish") }

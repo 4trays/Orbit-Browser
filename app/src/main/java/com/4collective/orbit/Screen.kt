@@ -290,12 +290,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                         Panel.History -> HistoryList(browser, { panel = Panel.Settings }) { go(it) }
                         Panel.Banned -> BannedList(browser) { panel = Panel.Settings }
                         Panel.Logins -> LoginList(browser) { panel = Panel.Settings }
-                        Panel.Translate -> TranslatePage(browser, { close() }) {
-                            browser.translate()
-                            close()
-                        }
-                        Panel.Tabs -> TabsPage(browser, { backPanel() }) { close() }
-                        Panel.Downloads -> DownloadsPage(browser) { close() }
+                        Panel.Translate -> TranslatePage(browser) { close() }
                         else -> {}
                     }
                 }
@@ -342,6 +337,11 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                 browser.prefs.edit().putBoolean("tutorial", true).apply()
                 tutorial = false
             }
+        }
+
+        browser.editArea?.let { kind ->
+            BackHandler { browser.editArea = null }
+            AreaEditor(browser, kind)
         }
 
         if (AppLock.locked) {
