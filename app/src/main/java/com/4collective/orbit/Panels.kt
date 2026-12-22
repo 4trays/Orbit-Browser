@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -125,9 +126,11 @@ fun Item(icon: ImageVector, tint: Color, title: String, subtitle: String, onClic
     }
 }
 
+private val settingsScroll = LazyListState()
+
 @Composable
 fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, onLogins: () -> Unit, onLock: (Int) -> Unit, onClear: () -> Unit) {
-    LazyColumn {
+    LazyColumn(state = settingsScroll) {
         item {
             Text("Settings", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.headlineMedium)
             Group("Browsing") {
@@ -135,7 +138,7 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
                 Item(Icons.Default.DesktopWindows, Color(0xFF93C5FD), "Desktop mode", "Request desktop sites", { browser.toggle(!browser.desktop, browser.offline) }) {
                     Switch(browser.desktop, { browser.toggle(it, browser.offline) })
                 }
-                Item(Icons.Default.Storage, Color(0xFF86EFAC), "Prefer cache", "Save data", { browser.toggle(browser.desktop, !browser.offline) }) {
+                Item(Icons.Default.Storage, Color(0xFF86EFAC), "Prefer cache", "Show saved pages when offline", { browser.toggle(browser.desktop, !browser.offline) }) {
                     Switch(browser.offline, { browser.toggle(browser.desktop, it) })
                 }
             }
@@ -159,7 +162,6 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
                 Item(Icons.Default.History, Color(0xFFFCD34D), "History", "${browser.history.size} pages", onHistory)
                 Item(Icons.Default.Key, Color(0xFFA5B4FC), "Login data", "${browser.logins.size} sites", onLogins)
                 Item(Icons.Default.Block, Color(0xFFFCA5A5), "Blocked sites", "${browser.banned.size} sites", onBanned)
-                Item(Icons.Default.DeleteSweep, Color(0xFFD8B4FE), "Clear browsing data", "History and cache. Logins are kept", onClear)
             }
             Group("About") {
                 AboutCard()
@@ -179,7 +181,11 @@ private fun Header(title: String, onBack: () -> Unit) {
 @Composable
 fun HistoryList(browser: Browser, onBack: () -> Unit, onOpen: (String) -> Unit) {
     var query by remember { mutableStateOf("") }
-    Header("History", onBack)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { Header("History", onBack) }
+        TextButton({ browser.clearData() }) { Text("Clear browsing data") }
+    }
+    Text("Clears history, searches and cache. Logins are kept.", Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
     OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search history") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = CircleShape)
     val days = browser.history.filter { it.title.contains(query, true) || it.url.contains(query, true) }.groupBy {
         if (it.time == 0L) "Earlier" else DateUtils.getRelativeTimeSpanString(it.time, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS).toString()

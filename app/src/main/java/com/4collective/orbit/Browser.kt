@@ -15,6 +15,10 @@ import androidx.core.view.WindowInsetsControllerCompat
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Handler
+import android.os.Looper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -101,6 +105,8 @@ private const val GUARD = """(()=>{if(window!==top){const open=window.open;windo
 const clean=ev=>{const p=ev.touches?ev.touches[0]:ev;if(!p)return;for(let i=0;i<5;i++){const e=document.elementFromPoint(p.clientX,p.clientY);if(!e||e===document.body||e===document.documentElement||/^(VIDEO|IFRAME|CANVAS|INPUT|BUTTON)$/.test(e.tagName))return;const c=getComputedStyle(e),r=e.getBoundingClientRect(),ad=(+c.zIndex>=1000||e.tagName==='A'&&e.host!==location.host)&&r.width*r.height>innerWidth*innerHeight/4&&!e.textContent.trim()&&!e.querySelector('video,button,input,iframe,svg,canvas')&&/transparent|, 0\)$/.test(c.backgroundColor);if(!ad)return;e.style.setProperty('display','none','important')}};
 for(const n of['touchstart','pointerdown','mousedown','click'])addEventListener(n,clean,true)})()"""
 
+private val verification = Regex("recaptcha|hcaptcha|arkoselabs|funcaptcha|challenges\\.cloudflare|gstatic\\.com|accounts\\.google")
+
 private val gambling = Regex("slot\\d|slotgacor|gacor|togel|judionline|sbobet|maxwin|casino|bet\\d{2,}")
 
 private const val HIDE_ADS = """(()=>{if(window.__ob)return;window.__ob=1;const s=document.createElement('style');s.textContent='ins.adsbygoogle,[id^="google_ads"],[id^="div-gpt-ad"],iframe[src*="doubleclick"],.ad-banner,.adsbox,.advertisement{display:none!important}';document.documentElement.appendChild(s);
@@ -109,6 +115,9 @@ const seen=new WeakSet(),run=()=>document.querySelectorAll('a[href]').forEach(a=
 let t=0;new MutationObserver(()=>{if(!t)t=setTimeout(()=>{t=0;run()},2000)}).observe(document.documentElement,{childList:true,subtree:true});run()})()"""
 
 class Browser(private val context: Context) {
+    val logins = mutableStateMapOf<String, String>()
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private var online = connectivity.activeNetwork != null
     val prefs = context.getSharedPreferences("orbit", Context.MODE_PRIVATE)
     val tabs = mutableStateListOf<Tab>()
     var index by mutableStateOf(0)
@@ -231,6 +240,7 @@ class Browser(private val context: Context) {
         loadLogins()
         restoreTabs()
         loadHosts()
+        watchNetwork()
     }
 
     fun saveTabs() {
@@ -276,6 +286,7 @@ class Browser(private val context: Context) {
     }
 
     private fun blocked(host: String): Boolean {
+        if (verification.containsMatchIn(host)) return false
         if (engines.any { host == Uri.parse(it.second).host }) return false
         if (gambling.containsMatchIn(host) || adHosts.any { host == it || host.endsWith(".$it") }) return true
         return generateSequence(host) { it.substringAfter('.', "").takeIf { rest -> '.' in rest } }.any { it in hosts }
@@ -489,7 +500,7 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
     private fun apply(web: WebView) = web.settings.run {
         val mobile = WebSettings.getDefaultUserAgent(context).replace("; wv", "").replace("Version/4.0 ", "")
         userAgentString = if (desktop) mobile.replace(Regex("\\(Linux[^)]*\\)"), "(X11; Linux x86_64)").replace("Mobile ", "") else mobile
-        cacheMode = if (offline) WebSettings.LOAD_CACHE_ELSE_NETWORK else WebSettings.LOAD_DEFAULT
+        cacheMode = if (offline && !online) WebSettings.LOAD_CACHE_ELSE_NETWORK else WebSettings.LOAD_DEFAULT
     }
 
     fun toggle(desktopMode: Boolean, offlineMode: Boolean) {
@@ -514,7 +525,20 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
         toast("History and cache cleared")
     }
 
-    val logins = mutableStateMapOf<String, String>()
+    private fun watchNetwork() {
+        connectivity.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = update(true)
+
+            override fun onLost(network: Network) = update(false)
+
+            private fun update(value: Boolean) {
+                Handler(Looper.getMainLooper()).post {
+                    online = value
+                    tabs.forEach { apply(it.web) }
+                }
+            }
+        })
+    }
 
     private fun saveLogins() {
         prefs.edit().putString("logins", JSONObject(logins.toMap()).toString()).apply()
@@ -528,8 +552,7 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
                 val header = saved.getString(host)
                 logins[host] = header
                 val link = "https://$host"
-                val present = manager.getCookie(link).orEmpty().split("; ").map { it.substringBefore('=') }.toSet()
-                header.split("; ").filter { it.contains('=') && it.substringBefore('=') !in present }.forEach {
+                if (manager.getCookie(link).isNullOrBlank()) header.split("; ").filter { it.contains('=') }.forEach {
                     manager.setCookie(link, "$it; Max-Age=31536000; Path=/; Secure")
                 }
             }

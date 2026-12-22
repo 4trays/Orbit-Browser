@@ -83,7 +83,7 @@ fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: 
         if (step == 4 && tabsOpen) {
             delay(400)
             baseline = browser.startDemo()
-            step = 3
+            step = 5
         }
     }
     LaunchedEffect(browser.tab, step) {
