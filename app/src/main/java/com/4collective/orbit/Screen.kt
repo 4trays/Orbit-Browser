@@ -89,6 +89,17 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         focus.clearFocus()
     }
 
+    var voice by remember { mutableStateOf(false) }
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) voice = true else Notice.show("Microphone permission denied")
+    }
+
+    fun listen() {
+        val permission = android.Manifest.permission.RECORD_AUDIO
+        if (context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) voice = true
+        else microphone.launch(permission)
+    }
+
     fun go(input: String) {
         browser.open(input)
         query = ""
@@ -256,6 +267,12 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                     onValueChange = { field = it; query = it.text },
                                     modifier = Modifier.weight(1f).focusRequester(requester),
                                     placeholder = { Text("Search or enter address") },
+                                    trailingIcon = {
+                                        IconButton({
+                                            focus.clearFocus()
+                                            listen()
+                                        }) { Icon(Icons.Default.Mic, "Voice search") }
+                                    },
                                     singleLine = true,
                                     shape = CircleShape,
                                     colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
@@ -291,6 +308,8 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                         Panel.Banned -> BannedList(browser) { panel = Panel.Settings }
                         Panel.Logins -> LoginList(browser) { panel = Panel.Settings }
                         Panel.Translate -> TranslatePage(browser) { close() }
+                        Panel.Tabs -> TabsPage(browser, { backPanel() }) { close() }
+                        Panel.Downloads -> DownloadsPage(browser) { close() }
                         else -> {}
                     }
                 }
@@ -339,9 +358,17 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
             }
         }
 
-        browser.editArea?.let { kind ->
+        if (voice) VoiceSearch(
+            onResult = {
+                voice = false
+                go(it)
+            },
+            onDismiss = { voice = false }
+        )
+
+        if (browser.editArea != null) {
             BackHandler { browser.editArea = null }
-            AreaEditor(browser, kind)
+            AreaEditor(browser)
         }
 
         if (AppLock.locked) {

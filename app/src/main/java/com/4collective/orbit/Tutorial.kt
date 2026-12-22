@@ -43,7 +43,8 @@ private val steps = listOf(
 
 @Composable
 fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: Boolean, translateOpen: Boolean, panelOpen: Boolean, closePanels: () -> Unit, onFinish: () -> Unit) {
-    var step by remember { mutableStateOf(0) }
+    var step by remember { mutableStateOf(browser.prefs.getInt("tutorialStep", 0).let { if (it >= 6) 5 else it.coerceAtLeast(0) }.let { if (it in 1..4) 0 else it }) }
+    LaunchedEffect(step) { browser.prefs.edit().putInt("tutorialStep", step).apply() }
     var card by remember { mutableStateOf(Rect.Zero) }
     val origin = remember { browser.tab }
     var baseline by remember { mutableStateOf(browser.tab) }
@@ -51,6 +52,7 @@ fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: 
     val white = Color.White
 
     fun finish() {
+        browser.prefs.edit().remove("tutorialStep").apply()
         browser.endDemo(origin)
         onFinish()
     }

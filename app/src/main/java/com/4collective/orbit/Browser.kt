@@ -130,6 +130,10 @@ class Browser(private val context: Context) {
     private val authHosts = setOf("accounts.google.com", "appleid.apple.com", "login.microsoftonline.com", "www.facebook.com", "m.facebook.com", "github.com", "login.live.com")
 
     fun startDemo(): Tab {
+        tabs.firstOrNull { it.group == "Tutorial" }?.let {
+            index = tabs.indexOf(it)
+            return it
+        }
         val demo = listOf("https://m.youtube.com/", "https://www.pinterest.com/", "https://m.facebook.com/").map { link ->
             newTab(false).also {
                 it.group = "Tutorial"
@@ -578,8 +582,6 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
     var refreshY by mutableStateOf(prefs.getFloat("refreshY", 0.12f))
     var refreshW by mutableStateOf(prefs.getFloat("refreshW", 1f))
     var refreshH by mutableStateOf(prefs.getFloat("refreshH", 0.38f))
-    var swipeW by mutableStateOf(prefs.getInt("swipeW", 0))
-    var swipeH by mutableStateOf(prefs.getInt("swipeH", 0))
 
     fun saveRefreshArea(x: Float, y: Float, width: Float, height: Float) {
         refreshX = x
@@ -588,13 +590,6 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
         refreshH = height
         prefs.edit().putFloat("refreshX", x).putFloat("refreshY", y).putFloat("refreshW", width).putFloat("refreshH", height).apply()
         toast("Refresh area saved")
-    }
-
-    fun saveSwipeArea(width: Int, height: Int) {
-        swipeW = width
-        swipeH = height
-        prefs.edit().putInt("swipeW", width).putInt("swipeH", height).apply()
-        toast("Orb swipe area saved")
     }
 
     var orbSide by mutableStateOf(prefs.getInt("orbSide", 0))
