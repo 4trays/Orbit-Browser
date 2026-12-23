@@ -63,9 +63,12 @@ private fun page(lat: Double, lon: Double) = """<!DOCTYPE html><html><head><meta
 <style>html,body{margin:0;height:100%}#m{position:fixed;inset:0}</style></head><body><div id="m"></div><script>
 const map=L.map('m').setView([$lat,$lon],13);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
-const pin=L.circleMarker([$lat,$lon],{radius:10,color:'#fff',weight:3,fillColor:'#ef4444',fillOpacity:1}).addTo(map);
+const icon=L.divIcon({className:'',iconSize:[28,28],iconAnchor:[14,33],html:'<div style="box-sizing:border-box;width:28px;height:28px;background:#ef4444;border:3px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 8px rgba(0,0,0,.5)"></div>'});
+const pin=L.marker([$lat,$lon],{icon:icon,draggable:true,zIndexOffset:1000}).addTo(map);
+function choose(point){const p=point.wrap();pin.setLatLng(p);Orbit.pick(p.lat,p.lng)}
+pin.on('dragend',()=>choose(pin.getLatLng()));
 function show(a,o){pin.setLatLng([a,o]);map.setView([a,o],14)}
-map.on('click',e=>{const p=e.latlng.wrap();pin.setLatLng(p);Orbit.pick(p.lat,p.lng)});
+map.on('click',e=>choose(e.latlng));
 new ResizeObserver(()=>map.invalidateSize()).observe(document.getElementById('m'));setTimeout(()=>map.invalidateSize(),400);
 </script></body></html>"""
 
