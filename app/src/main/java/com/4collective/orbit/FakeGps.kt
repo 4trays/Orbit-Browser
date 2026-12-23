@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import android.view.MotionEvent
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.compose.foundation.layout.*
@@ -59,12 +60,13 @@ private fun search(query: String): List<Place> {
 private fun page(lat: Double, lon: Double) = """<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<style>html,body,#m{margin:0;height:100%}</style></head><body><div id="m"></div><script>
+<style>html,body{margin:0;height:100%}#m{position:fixed;inset:0}</style></head><body><div id="m"></div><script>
 const map=L.map('m').setView([$lat,$lon],13);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
 const pin=L.circleMarker([$lat,$lon],{radius:10,color:'#fff',weight:3,fillColor:'#ef4444',fillOpacity:1}).addTo(map);
 function show(a,o){pin.setLatLng([a,o]);map.setView([a,o],14)}
 map.on('click',e=>{const p=e.latlng.wrap();pin.setLatLng(p);Orbit.pick(p.lat,p.lng)});
+new ResizeObserver(()=>map.invalidateSize()).observe(document.getElementById('m'));setTimeout(()=>map.invalidateSize(),400);
 </script></body></html>"""
 
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
@@ -83,7 +85,9 @@ fun FakeGpsPage(browser: Browser, onBack: () -> Unit) {
 
     val map = remember {
         WebView(context).apply {
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
             settings.userAgentString = settings.userAgentString + " OrbitBrowser"
             addJavascriptInterface(object {
                 @JavascriptInterface
