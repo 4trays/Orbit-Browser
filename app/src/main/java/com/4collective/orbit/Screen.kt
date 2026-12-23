@@ -239,7 +239,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         }
         val top = shown == Panel.Search
         AnimatedVisibility(
-            open,
+            open && shown != Panel.Search,
             Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter),
             enter = if (top) fadeIn(tween(90)) else slideInVertically(tween(200)) { it } + fadeIn(),
             exit = if (top) fadeOut(tween(90)) else slideOutVertically(tween(160)) { it } + fadeOut()
@@ -254,41 +254,6 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                 }
                 Sheet(shown, onClose = { close() }) {
                     when (shown) {
-                        Panel.Search -> {
-                            val requester = remember { FocusRequester() }
-                            val keyboard = LocalSoftwareKeyboardController.current
-                            val view = LocalView.current
-                            LaunchedEffect(Unit) {
-                                tab.web.clearFocus()
-                                view.requestFocus()
-                                delay(100)
-                                requester.requestFocus()
-                                keyboard?.show()
-                            }
-                            var field by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Action(Icons.Default.Add, "Search by image", false) { picker.launch("image/*"); close() }
-                                Spacer(Modifier.width(8.dp))
-                                TextField(
-                                    value = field,
-                                    onValueChange = { field = it; query = it.text },
-                                    modifier = Modifier.weight(1f).focusRequester(requester),
-                                    placeholder = { Text("Search or enter address") },
-                                    trailingIcon = {
-                                        IconButton({
-                                            focus.clearFocus()
-                                            listen()
-                                        }) { Icon(Icons.Default.Mic, "Voice search") }
-                                    },
-                                    singleLine = true,
-                                    shape = CircleShape,
-                                    colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                                    keyboardActions = KeyboardActions(onGo = { go(query) })
-                                )
-                            }
-                            Suggestions(browser, query, { query = it; field = TextFieldValue(it, TextRange(it.length)) }) { go(it) }
-                        }
                         Panel.Nav -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             UrlCard(tab.url, { browser.copy(it) }) { go(it) }
                             NetworkCards()
@@ -327,6 +292,20 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         browser.preview?.let { job ->
             BackHandler { browser.preview = null }
             Preview(Uri.parse(job.uri), job.name, job.mime) { browser.preview = null }
+        }
+
+        AnimatedVisibility(panel == Panel.Search, enter = fadeIn(tween(90)), exit = fadeOut(tween(120))) {
+            SearchBubble(
+                browser, query, { query = it }, { go(it) },
+                onImage = {
+                    picker.launch("image/*")
+                    close()
+                },
+                onVoice = {
+                    focus.clearFocus()
+                    listen()
+                }
+            )
         }
 
         browser.media?.let { item ->
