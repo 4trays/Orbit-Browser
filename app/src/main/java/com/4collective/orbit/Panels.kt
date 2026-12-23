@@ -135,6 +135,7 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
             Text("Settings", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.headlineMedium)
             Group("Browsing") {
                 HomePicker(browser)
+                Item(Icons.Default.MyLocation, Color(0xFFFCA5A5), "Fake GPS", if (browser.gpsOn) "On: ${"%.4f, %.4f".format(browser.gpsLat, browser.gpsLon)}" else "Off", { browser.showGps = true })
                 Item(Icons.Default.DesktopWindows, Color(0xFF93C5FD), "Desktop mode", "Request desktop sites", { browser.toggle(!browser.desktop, browser.offline) }) {
                     Switch(browser.desktop, { browser.toggle(it, browser.offline) })
                 }

@@ -67,7 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
-private enum class Panel { None, Search, Nav, Tabs, Settings, History, Downloads, Banned, Logins, Translate }
+private enum class Panel { None, Search, Nav, Tabs, Settings, History, Downloads, Banned, Logins, Translate, Gps }
 
 @Composable
 fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
@@ -135,7 +135,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                 focus.clearFocus()
                 panel = Panel.Nav
             }
-            Panel.History, Panel.Banned, Panel.Logins -> panel = Panel.Settings
+            Panel.History, Panel.Banned, Panel.Logins, Panel.Gps -> panel = Panel.Settings
             else -> close()
         }
     }
@@ -156,6 +156,13 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
 
     LaunchedEffect(Updates.tick) {
         Updates.check(context)
+    }
+
+    LaunchedEffect(browser.showGps) {
+        if (browser.showGps) {
+            browser.showGps = false
+            panel = Panel.Gps
+        }
     }
 
     LaunchedEffect(browser.openLink) {
@@ -308,6 +315,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                         Panel.Banned -> BannedList(browser) { panel = Panel.Settings }
                         Panel.Logins -> LoginList(browser) { panel = Panel.Settings }
                         Panel.Translate -> TranslatePage(browser) { close() }
+                        Panel.Gps -> FakeGpsPage(browser) { panel = Panel.Settings }
                         Panel.Tabs -> TabsPage(browser, { backPanel() }) { close() }
                         Panel.Downloads -> DownloadsPage(browser) { close() }
                         else -> {}

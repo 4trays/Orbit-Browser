@@ -115,6 +115,33 @@ const seen=new WeakSet(),run=()=>document.querySelectorAll('a[href]').forEach(a=
 let t=0;new MutationObserver(()=>{if(!t)t=setTimeout(()=>{t=0;run()},2000)}).observe(document.documentElement,{childList:true,subtree:true});run()})()"""
 
 class Browser(private val context: Context) {
+    var gpsOn by mutableStateOf(context.getSharedPreferences("orbit", 0).getBoolean("gpsOn", false))
+    var gpsLat by mutableStateOf(context.getSharedPreferences("orbit", 0).getString("gpsLat", null)?.toDoubleOrNull() ?: -6.2)
+    var gpsLon by mutableStateOf(context.getSharedPreferences("orbit", 0).getString("gpsLon", null)?.toDoubleOrNull() ?: 106.816)
+    var showGps by mutableStateOf(false)
+    private val spoofs = mutableMapOf<WebView, ScriptHandler>()
+
+    private fun spoof(web: WebView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+        spoofs.remove(web)?.remove()
+        if (!gpsOn) return
+        val script = """(()=>{const g=navigator.geolocation;if(!g)return;const p=()=>({coords:{latitude:$gpsLat,longitude:$gpsLon,accuracy:20,altitude:null,altitudeAccuracy:null,heading:null,speed:null},timestamp:Date.now()});
+g.getCurrentPosition=s=>{setTimeout(()=>s(p()),60)};g.watchPosition=s=>{setTimeout(()=>s(p()),60);return 1};g.clearWatch=()=>{};
+if(navigator.permissions){const q=navigator.permissions.query.bind(navigator.permissions);navigator.permissions.query=d=>d&&d.name==='geolocation'?Promise.resolve({state:'granted',onchange:null,addEventListener(){},removeEventListener(){}}):q(d)}})()"""
+        spoofs[web] = WebViewCompat.addDocumentStartJavaScript(web, script, setOf("*"))
+    }
+
+    fun setGps(on: Boolean, lat: Double = gpsLat, lon: Double = gpsLon) {
+        if (on && !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return toast("Update Android System WebView to use Fake GPS")
+        gpsOn = on
+        gpsLat = lat
+        gpsLon = lon
+        prefs.edit().putBoolean("gpsOn", on).putString("gpsLat", lat.toString()).putString("gpsLon", lon.toString()).apply()
+        tabs.forEach { spoof(it.web) }
+        tab.web.reload()
+        toast(if (on) "Fake GPS is on" else "Fake GPS is off")
+    }
+
     val logins = mutableStateMapOf<String, String>()
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
     private var online = connectivity.activeNetwork != null
@@ -457,6 +484,7 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
         tabs.remove(target)
         index = tabs.indexOf(active).takeIf { it >= 0 } ?: i.coerceAtMost(tabs.lastIndex)
         target.view.removeView(target.web)
+        spoofs.remove(target.web)
         target.web.destroy()
     }
 
@@ -690,6 +718,7 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
         apply(this)
         longPress(this)
         guard(tab)
+        spoof(tab.web)
         setDownloadListener { url, agent, disposition, mime, _ -> download(url, agent, disposition, mime) }
         webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
