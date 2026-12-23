@@ -28,13 +28,27 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 
 @Composable
-fun SearchBubble(browser: Browser, query: String, onQuery: (String) -> Unit, onGo: (String) -> Unit, onImage: () -> Unit, onVoice: () -> Unit) {
+fun SearchBubble(browser: Browser, active: Boolean, onClosed: () -> Unit, query: String, onQuery: (String) -> Unit, onGo: (String) -> Unit, onImage: () -> Unit, onVoice: () -> Unit) {
     val right = browser.orbSide == 0
     val origin = remember { browser.orbRect.center }
     var target by remember { mutableStateOf(Offset.Zero) }
     val progress = remember { Animatable(0f) }
+    val reveal = remember { Animatable(0f) }
+    var picked by remember { mutableStateOf<TextRange?>(null) }
+    val scope = rememberCoroutineScope()
+    val closed by rememberUpdatedState(onClosed)
     val requester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val view = LocalView.current
@@ -45,41 +59,73 @@ fun SearchBubble(browser: Browser, query: String, onQuery: (String) -> Unit, onG
         onQuery(value)
     }
 
-    LaunchedEffect(Unit) {
-        progress.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 320f))
+    LaunchedEffect(active) {
+        if (active) {
+            progress.animateTo(1f, tween(280, easing = FastOutSlowInEasing))
+            reveal.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 420f))
+        } else {
+            reveal.animateTo(0f, tween(90))
+            progress.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
+            closed()
+        }
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
         browser.tab.web.clearFocus()
         view.requestFocus()
-        delay(100)
+        delay(16)
         requester.requestFocus()
         keyboard?.show()
     }
 
+    fun select() {
+        val text = field.text
+        if (text.isEmpty()) return
+        val cursor = field.selection.start.coerceIn(0, text.length)
+        val current = picked
+        val range = if (current != null && cursor in current.min..current.max) {
+            picked = null
+            TextRange(0, text.length)
+        } else {
+            var start = cursor
+            var end = cursor
+            while (start > 0 && !text[start - 1].isWhitespace()) start--
+            while (end < text.length && !text[end].isWhitespace()) end++
+            TextRange(start, end).also { picked = it }
+        }
+        field = field.copy(selection = range)
+    }
+
     @Composable
-    fun Orb() {
-        OrbFace(
-            browser, browser.shape,
-            Modifier
-                .size(browser.orbSize.dp)
-                .onGloballyPositioned { if (target == Offset.Zero) target = it.boundsInRoot().center }
-                .graphicsLayer {
-                    if (target != Offset.Zero && origin != Offset.Zero) {
-                        translationX = (origin.x - target.x) * (1f - progress.value)
-                        translationY = (origin.y - target.y) * (1f - progress.value)
+    fun FlyingOrb() {
+        val size = browser.orbSize.dp
+        Box(
+            Modifier.width(size).height(56.dp).onGloballyPositioned { target = it.boundsInRoot().center },
+            Alignment.Center
+        ) {
+            OrbFace(
+                browser, browser.shape,
+                Modifier
+                    .requiredSize(size)
+                    .graphicsLayer {
+                        if (target != Offset.Zero && origin != Offset.Zero) {
+                            translationX = (origin.x - target.x) * (1f - progress.value)
+                            translationY = (origin.y - target.y) * (1f - progress.value)
+                        } else alpha = 0f
                     }
-                }
-        )
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = active) { onGo(field.text) }
+            )
+        }
     }
 
     Box(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 8.dp, vertical = 10.dp), Alignment.BottomCenter) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (!right) Orb()
+            if (!right) FlyingOrb()
             Column(
                 Modifier.weight(1f).graphicsLayer {
-                    scaleX = progress.value
-                    scaleY = progress.value
-                    alpha = progress.value.coerceIn(0f, 1f)
+                    scaleX = reveal.value
+                    scaleY = reveal.value
+                    alpha = reveal.value.coerceIn(0f, 1f)
                     transformOrigin = TransformOrigin(if (right) 1f else 0f, 1f)
                 },
                 Arrangement.spacedBy(8.dp)
@@ -97,10 +143,26 @@ fun SearchBubble(browser: Browser, query: String, onQuery: (String) -> Unit, onG
                     TextField(
                         value = field,
                         onValueChange = {
+                            if (it.text != field.text) picked = null
                             field = it
                             onQuery(it.text)
                         },
-                        modifier = Modifier.fillMaxWidth().focusRequester(requester),
+                        modifier = Modifier.fillMaxWidth().focusRequester(requester).pointerInput(Unit) {
+                            var last = 0L
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                val up = waitForUpOrCancellation(PointerEventPass.Initial)
+                                if (up != null) {
+                                    if (up.uptimeMillis - last < 320) {
+                                        last = 0L
+                                        scope.launch {
+                                            delay(90)
+                                            select()
+                                        }
+                                    } else last = up.uptimeMillis
+                                }
+                            }
+                        },
                         placeholder = { Text("Search", maxLines = 1) },
                         leadingIcon = { IconButton(onImage) { Icon(Icons.Default.Add, "Search by image") } },
                         trailingIcon = { IconButton(onVoice) { Icon(Icons.Default.Mic, "Voice search") } },
@@ -114,7 +176,7 @@ fun SearchBubble(browser: Browser, query: String, onQuery: (String) -> Unit, onG
                     )
                 }
             }
-            if (right) Orb()
+            if (right) FlyingOrb()
         }
     }
 }

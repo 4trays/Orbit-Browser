@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import android.view.ViewGroup
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.graphicsLayer
@@ -183,6 +185,8 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
     var lockFlow by remember { mutableStateOf<String?>(null) }
 
     var searching by remember { mutableStateOf(false) }
+    var bubble by remember { mutableStateOf(false) }
+    if (panel == Panel.Search) bubble = true
     LaunchedEffect(panel) {
         if (panel == Panel.Search) searching = true
         else if (searching) {
@@ -294,9 +298,9 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
             Preview(Uri.parse(job.uri), job.name, job.mime) { browser.preview = null }
         }
 
-        AnimatedVisibility(panel == Panel.Search, enter = fadeIn(tween(90)), exit = fadeOut(tween(120))) {
+        if (bubble) {
             SearchBubble(
-                browser, query, { query = it }, { go(it) },
+                browser, panel == Panel.Search, { bubble = false }, query, { query = it }, { go(it) },
                 onImage = {
                     picker.launch("image/*")
                     close()
@@ -328,7 +332,11 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
             )
         }
 
-        AnimatedVisibility(panel == Panel.None, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+        AnimatedVisibility(
+            panel == Panel.None && !bubble,
+            enter = EnterTransition.None,
+            exit = if (panel == Panel.Search) ExitTransition.None else fadeOut(tween(150))
+        ) {
             Orb(browser, tab.progress, onTap = { panel = Panel.Search }, onHold = { browser.findVideo(); panel = Panel.Nav }, onSwipe = { browser.swipe(it) })
         }
 
