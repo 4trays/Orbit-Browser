@@ -147,7 +147,7 @@ fun SearchBubble(browser: Browser, active: Boolean, onClosed: () -> Unit, query:
                             field = it
                             onQuery(it.text)
                         },
-                        modifier = Modifier.fillMaxWidth().focusRequester(requester).pointerInput(Unit) {
+                        modifier = Modifier.fillMaxWidth().focusRequester(requester).onEnter { onGo(field.text) }.pointerInput(Unit) {
                             var last = 0L
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

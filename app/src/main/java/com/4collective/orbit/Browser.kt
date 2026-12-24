@@ -435,6 +435,7 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
             if (event.actionMasked == MotionEvent.ACTION_DOWN) lockRefresh(web, x, y)
             false
         }
+        web.setOnContextClickListener { web.performLongClick() }
         web.setOnLongClickListener {
             val hit = web.hitTestResult
             val image = hit.extra.takeIf { hit.type == WebView.HitTestResult.IMAGE_TYPE || hit.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE }

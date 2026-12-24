@@ -1,5 +1,6 @@
 package com.fourcollective.orbit
 
+import androidx.compose.runtime.SideEffect
 import android.content.Intent
 import android.net.Uri
 import android.view.ViewGroup
@@ -185,6 +186,46 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
     var lockFlow by remember { mutableStateOf<String?>(null) }
 
     var searching by remember { mutableStateOf(false) }
+
+    SideEffect {
+        Shortcuts.handler = handler@{ event ->
+            if (AppLock.locked) return@handler false
+            val code = event.keyCode
+            val current = browser.tab
+            fun cycle(step: Int) {
+                browser.index = (browser.index + step + browser.tabs.size) % browser.tabs.size
+            }
+            when {
+                code == android.view.KeyEvent.KEYCODE_ESCAPE && panel != Panel.None -> close()
+                code == android.view.KeyEvent.KEYCODE_ESCAPE && browser.fullscreen != null -> browser.exitFullscreen()
+                code == android.view.KeyEvent.KEYCODE_F5 -> current.web.reload()
+                code == android.view.KeyEvent.KEYCODE_FORWARD -> browser.forward()
+                event.isAltPressed && code == android.view.KeyEvent.KEYCODE_DPAD_LEFT -> browser.back()
+                event.isAltPressed && code == android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> browser.forward()
+                event.isAltPressed && code == android.view.KeyEvent.KEYCODE_MOVE_HOME -> browser.goHome()
+                !event.isCtrlPressed -> return@handler false
+                code == android.view.KeyEvent.KEYCODE_L || code == android.view.KeyEvent.KEYCODE_K -> panel = Panel.Search
+                code == android.view.KeyEvent.KEYCODE_T -> browser.newTab()
+                code == android.view.KeyEvent.KEYCODE_W -> browser.close(current)
+                code == android.view.KeyEvent.KEYCODE_R -> current.web.reload()
+                code == android.view.KeyEvent.KEYCODE_TAB -> cycle(if (event.isShiftPressed) -1 else 1)
+                code == android.view.KeyEvent.KEYCODE_J -> panel = Panel.Downloads
+                code == android.view.KeyEvent.KEYCODE_H -> panel = Panel.History
+                code == android.view.KeyEvent.KEYCODE_COMMA -> panel = Panel.Settings
+                code == android.view.KeyEvent.KEYCODE_M -> panel = Panel.Nav
+                code == android.view.KeyEvent.KEYCODE_E -> {
+                    current.snap()
+                    panel = Panel.Tabs
+                }
+                else -> return@handler false
+            }
+            true
+        }
+    }
+
+    LaunchedEffect(panel, browser.tab) {
+        if (panel == Panel.None) browser.tab.web.requestFocus()
+    }
     var bubble by remember { mutableStateOf(false) }
     if (panel == Panel.Search) bubble = true
     LaunchedEffect(panel) {
@@ -379,7 +420,15 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
 private fun Sheet(panel: Panel, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val density = LocalDensity.current
     val max = LocalConfiguration.current.screenHeightDp.dp * 0.9f
-    var height by remember(panel) { mutableStateOf<Dp?>(null) }
+    var height by remember(panel) {
+        mutableStateOf<Dp?>(
+            when (panel) {
+                Panel.Gps -> max
+                Panel.Downloads -> minOf(560.dp, max)
+                else -> null
+            }
+        )
+    }
     var measured by remember { mutableStateOf(0.dp) }
     Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(

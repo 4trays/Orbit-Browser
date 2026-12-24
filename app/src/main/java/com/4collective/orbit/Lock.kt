@@ -1,5 +1,13 @@
 package com.fourcollective.orbit
 
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.focusable
 import android.content.Context
 import android.util.Base64
 import android.widget.ImageView
@@ -85,6 +93,34 @@ fun SecretInput(type: String, error: String, tick: Int = 0, onSecret: (String) -
 private fun PinPad(onSecret: (String) -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
     var pin by remember { mutableStateOf("") }
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
+    fun press(key: String) {
+        if (key == "<") pin = pin.dropLast(1)
+        else if (pin.length < 4) {
+            pin += key
+            if (pin.length == 4) {
+                val entered = pin
+                pin = ""
+                onSecret(entered)
+            }
+        }
+    }
+    Column(
+        Modifier.focusRequester(requester).onKeyEvent {
+            val character = it.nativeKeyEvent.unicodeChar.toChar()
+            if (it.type != KeyEventType.KeyDown) false
+            else if (character.isDigit()) {
+                press(character.toString())
+                true
+            } else if (it.key == Key.Backspace) {
+                press("<")
+                true
+            } else false
+        }.focusable(),
+        Arrangement.spacedBy(20.dp),
+        Alignment.CenterHorizontally
+    ) {
     Row(Modifier.height(20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         repeat(4) { Box(Modifier.size(14.dp).background(if (it < pin.length) accent else Color.Transparent, CircleShape).border(1.5.dp, accent, CircleShape)) }
     }
@@ -92,20 +128,11 @@ private fun PinPad(onSecret: (String) -> Unit) {
     for (row in keys.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         row.forEach { key ->
             if (key.isEmpty()) Spacer(Modifier.size(68.dp))
-            else FilledTonalIconButton({
-                if (key == "<") pin = pin.dropLast(1)
-                else if (pin.length < 4) {
-                    pin += key
-                    if (pin.length == 4) {
-                        val entered = pin
-                        pin = ""
-                        onSecret(entered)
-                    }
-                }
-            }, Modifier.size(68.dp)) {
+            else FilledTonalIconButton({ press(key) }, Modifier.size(68.dp)) {
                 if (key == "<") Icon(Icons.AutoMirrored.Filled.Backspace, "Delete") else Text(key, style = MaterialTheme.typography.titleLarge)
             }
         }
+    }
     }
 }
 

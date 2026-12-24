@@ -84,7 +84,7 @@ fun HomePicker(browser: Browser) {
         if (!custom) browser.saveHome(engines[it].second)
     }
     if (custom) {
-        OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text("Homepage URL") }, singleLine = true,
+        OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth().onEnter { browser.saveHome(url) }, label = { Text("Homepage URL") }, singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { browser.saveHome(url) }))
         TextButton({ browser.saveHome(url) }) { Text("Save homepage") }
     }
@@ -104,7 +104,7 @@ fun OrbSettings(browser: Browser) {
 @Composable
 fun Choice(label: String, options: List<String>, selected: Int, preview: (@Composable (Int) -> Unit)? = null, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box(Modifier.padding(vertical = 4.dp)) {
+    Box {
         Surface({ open = true }, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(6.dp)) {
             Row(Modifier.height(64.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (preview != null) {
@@ -149,7 +149,7 @@ fun DownloadsPage(browser: Browser, onBack: () -> Unit) {
     remember { Downloads.load(context) }
     Page("Downloads", onBack) {
         val (finished, active) = Downloads.jobs.partition { it.state == State.DONE }
-        if (Downloads.jobs.isEmpty()) Text("No downloads yet", Modifier.padding(12.dp))
+        if (Downloads.jobs.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("No downloads yet") }
         LazyColumn {
             item {
                 if (active.isNotEmpty()) Group("In progress") { active.forEach { job -> key(job.id) { DownloadRow(job) {} } } }

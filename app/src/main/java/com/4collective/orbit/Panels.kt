@@ -94,7 +94,7 @@ private fun Stat(icon: ImageVector, tint: Color, label: String, value: String, m
 fun UrlCard(url: String, onCopy: (String) -> Unit, onGo: (String) -> Unit) {
     var text by remember(url) { mutableStateOf(url) }
     TextField(
-        text, { text = it }, Modifier.fillMaxWidth(),
+        text, { text = it }, Modifier.fillMaxWidth().onEnter { onGo(text) },
         placeholder = { Text("Search or enter address") },
         leadingIcon = { Icon(Icons.Default.Public, null) },
         trailingIcon = { IconButton({ onCopy(text) }) { Icon(Icons.Default.ContentCopy, "Copy URL") } },
@@ -136,6 +136,7 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
             Group("Browsing") {
                 HomePicker(browser)
                 Item(Icons.Default.MyLocation, Color(0xFFFCA5A5), "Fake GPS", if (browser.gpsOn) "On: ${"%.4f, %.4f".format(browser.gpsLat, browser.gpsLon)}" else "Off", { browser.showGps = true })
+                Item(Icons.Default.Crop, Color(0xFF86EFAC), "Refresh area", "Where pull to refresh can start", { browser.editArea = "refresh" })
                 Item(Icons.Default.DesktopWindows, Color(0xFF93C5FD), "Desktop mode", "Request desktop sites", { browser.toggle(!browser.desktop, browser.offline) }) {
                     Switch(browser.desktop, { browser.toggle(it, browser.offline) })
                 }
@@ -144,10 +145,8 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
                 }
             }
             Group("Appearance") {
-                ThemePicker(browser)
-                OrbSettings(browser)
                 Choice("Orb position", listOf("Middle right (default)", "Middle left"), browser.orbSide) { browser.moveOrb(it) }
-                Item(Icons.Default.Crop, Color(0xFF86EFAC), "Refresh area", "Where pull to refresh can start", { browser.editArea = "refresh" })
+                OrbSettings(browser)
                 Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                     Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                         Text("Orb size: ${browser.orbSize}")
@@ -157,12 +156,13 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
                         }
                     }
                 }
+                ThemePicker(browser)
             }
             Group("Privacy") {
                 Choice("App lock", listOf("Off", "PIN", "Pattern"), listOf("none", "pin", "pattern").indexOf(AppLock.kind).coerceAtLeast(0)) { onLock(it) }
-                Item(Icons.Default.History, Color(0xFFFCD34D), "History", "${browser.history.size} pages", onHistory)
+                Item(Icons.Default.Block, Color(0xFFFCA5A5), "Site blocker", "${browser.banned.size} sites", onBanned)
                 Item(Icons.Default.Key, Color(0xFFA5B4FC), "Login data", "${browser.logins.size} sites", onLogins)
-                Item(Icons.Default.Block, Color(0xFFFCA5A5), "Blocked sites", "${browser.banned.size} sites", onBanned)
+                Item(Icons.Default.History, Color(0xFFFCD34D), "History", "${browser.history.size} pages", onHistory)
             }
             Group("About") {
                 AboutCard()
@@ -208,8 +208,8 @@ fun HistoryList(browser: Browser, onBack: () -> Unit, onOpen: (String) -> Unit) 
 @Composable
 fun BannedList(browser: Browser, onBack: () -> Unit) {
     var input by remember { mutableStateOf("") }
-    Header("Blocked sites (${browser.banned.size})", onBack)
-    OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(), placeholder = { Text("example.com") }, singleLine = true, shape = CircleShape,
+    Header("Site blocker (${browser.banned.size})", onBack)
+    OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth().onEnter { browser.ban(input); input = "" }, placeholder = { Text("example.com") }, singleLine = true, shape = CircleShape,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { browser.ban(input); input = "" }),
         )

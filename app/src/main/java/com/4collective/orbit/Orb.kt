@@ -1,5 +1,7 @@
 package com.fourcollective.orbit
 
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.PointerEventType
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.drawable.AnimatedImageDrawable
@@ -68,9 +70,22 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit, 
                 .size(browser.orbSize.dp)
                 .onGloballyPositioned { browser.orbRect = it.boundsInRoot() }
                 .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val delta = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
+                            if (event.type == PointerEventType.Scroll && delta != 0f) swipe(if (delta > 0) 1 else -1)
+                        }
+                    }
+                }
+                .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         down.consume()
+                        if (currentEvent.buttons.isSecondaryPressed) {
+                            hold()
+                            return@awaitEachGesture
+                        }
                         var total = Offset.Zero
                         val moved = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                             while (true) {

@@ -61,7 +61,7 @@ private fun page(lat: Double, lon: Double) = """<!DOCTYPE html><html><head><meta
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>html,body{margin:0;height:100%}#m{position:fixed;inset:0}</style></head><body><div id="m"></div><script>
-const map=L.map('m').setView([$lat,$lon],13);
+const map=L.map('m',{attributionControl:false}).setView([$lat,$lon],13);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
 const icon=L.divIcon({className:'',iconSize:[28,28],iconAnchor:[14,33],html:'<div style="box-sizing:border-box;width:28px;height:28px;background:#ef4444;border:3px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 8px rgba(0,0,0,.5)"></div>'});
 const pin=L.marker([$lat,$lon],{icon:icon,draggable:true,zIndexOffset:1000}).addTo(map);
@@ -151,7 +151,7 @@ fun FakeGpsPage(browser: Browser, onBack: () -> Unit) {
     Page("Fake GPS", onBack, { IconButton({ favorite() }) { Icon(Icons.Default.Star, "Add to favorites") } }) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
-                query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Place name or lat, lon") }, singleLine = true, shape = CircleShape,
+                query, { query = it }, Modifier.fillMaxWidth().onEnter { find() }, placeholder = { Text("Place name or lat, lon") }, singleLine = true, shape = CircleShape,
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { find() })
@@ -167,7 +167,7 @@ fun FakeGpsPage(browser: Browser, onBack: () -> Unit) {
                     Text("Stop")
                 }
             }
-            Text("Selected: ${coordinates(lat, lon)}", style = MaterialTheme.typography.bodySmall)
+            Text("Selected: ${coordinates(lat, lon)}  ·  Map © OpenStreetMap", style = MaterialTheme.typography.bodySmall)
             if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall)
             LazyColumn(Modifier.weight(1f, false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(results) { Item(Icons.Default.Place, Color(0xFF93C5FD), it.name, coordinates(it.lat, it.lon), { select(it) }) }
