@@ -146,7 +146,10 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
     var pressed by remember { mutableStateOf(0L) }
     BackHandler(enabled = panel == Panel.None && !tab.canBack && tab.parent == null) {
         val now = System.currentTimeMillis()
-        if (now - pressed < 2000) (context as android.app.Activity).finish()
+        if (now - pressed < 2000) {
+            val activity = context as android.app.Activity
+            if (Player.playing) activity.moveTaskToBack(true) else activity.finish()
+        }
         else {
             pressed = now
             Notice.show("Press back again to exit")
@@ -251,7 +254,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                 browser.slide = null
             }
         }
-        val alive = browser.tabs.filter { it.group.isNotEmpty() && it != tab && it != slide?.from }
+        val alive = browser.tabs.filter { (it.group.isNotEmpty() || it.web == Player.source) && it != tab && it != slide?.from }
         (alive + listOfNotNull(slide?.from) + tab).forEach { page ->
             key(page) {
                 AndroidView(
@@ -303,6 +306,12 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                         if (found != null) Action(Icons.Default.Download, "Download video", false) { browser.saveVideo(found) }
                         if (browser.desktop) Action(Icons.Default.Code, "Inspect element", false) { browser.inspect() }
                     }
+                }
+                if (shown == Panel.Nav && !landscape && Player.active) {
+                    MediaCard(
+                        Modifier.align(if (browser.orbSide == 0) Alignment.End else Alignment.Start)
+                            .fillMaxWidth(0.5f).padding(horizontal = 8.dp).padding(bottom = 8.dp)
+                    )
                 }
                 Sheet(shown, onClose = { close() }) {
                     when (shown) {
@@ -360,6 +369,20 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                     listen()
                 }
             )
+        }
+
+        if (Player.active && browser.fullscreen == null) {
+            val screen = LocalConfiguration.current.screenWidthDp.dp
+            val side = if (browser.orbSide == 0) Alignment.BottomEnd else Alignment.BottomStart
+            if (panel == Panel.None) {
+                MediaCard(Modifier.align(side).systemBarsPadding().padding(8.dp).width(if (isLandscape()) 300.dp else screen * 0.5f))
+            } else if (panel == Panel.Nav && isLandscape()) {
+                MediaCard(
+                    Modifier.align(if (browser.orbSide == 0) Alignment.CenterStart else Alignment.CenterEnd)
+                        .padding(12.dp).fillMaxHeight().width((screen - 464.dp).coerceIn(200.dp, 420.dp)),
+                    large = true
+                )
+            }
         }
 
         browser.media?.let { item ->

@@ -101,6 +101,11 @@ class MainActivity : ComponentActivity() {
         if (AppLock.kind != "none" && away > 0 && System.currentTimeMillis() - away > 10000) AppLock.locked = true
     }
 
+    override fun onDestroy() {
+        if (isFinishing) Player.stop()
+        super.onDestroy()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         incoming = intent.dataString

@@ -464,7 +464,7 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
     }
 
     fun newTab(load: Boolean = true): Tab {
-        val web = WebView(context)
+        val web = OrbitWebView(context)
         val view = RefreshLayout(context)
         val tab = Tab(web, view)
         setup(tab)
@@ -486,6 +486,7 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
         tabs.remove(target)
         index = tabs.indexOf(active).takeIf { it >= 0 } ?: i.coerceAtMost(tabs.lastIndex)
         target.view.removeView(target.web)
+        Player.clear(target.web)
         spoofs.remove(target.web)
         target.web.destroy()
     }
@@ -721,6 +722,10 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
         longPress(this)
         guard(tab)
         spoof(tab.web)
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            tab.web.addJavascriptInterface(Player.bridge(tab.web), "OrbitMedia")
+            WebViewCompat.addDocumentStartJavaScript(tab.web, Player.SCRIPT, setOf("*"))
+        }
         setDownloadListener { url, agent, disposition, mime, _ -> download(url, agent, disposition, mime) }
         webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -759,6 +764,7 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
         }
         webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                Player.clear(view)
                 tab.videos.clear()
                 val host = Uri.parse(url).host
                 val opener = tab.opener
