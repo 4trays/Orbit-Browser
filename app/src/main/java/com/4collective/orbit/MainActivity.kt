@@ -30,7 +30,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        Gaze.look(event.x, event.y)
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        Gaze.look(event.x, event.y)
+        return super.dispatchGenericMotionEvent(event)
+    }
+
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        Gaze.lastInput = android.os.SystemClock.uptimeMillis()
         if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0 && Shortcuts.handler?.invoke(event) == true) return true
         return super.dispatchKeyEvent(event)
     }

@@ -95,10 +95,9 @@ fun OrbSettings(browser: Browser) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
         if (it != null) browser.setOrbImage(it)
     }
-    Choice("Orb style", orbShapes, browser.shape, { OrbPreview(browser, it, null) }) {
-        if (it == 5) picker.launch("image/*") else browser.style(it, browser.loader)
+    Choice("Orb style", orbShapes, if (browser.shape == 5) 1 else 0, { OrbFace(browser, if (it == 1) 5 else 0, Modifier.size(40.dp)) }) {
+        if (it == 1) picker.launch("image/*") else browser.style(0, browser.loader)
     }
-    Choice("Orb loading style", orbLoaders, browser.loader, { OrbPreview(browser, browser.shape, it) }) { browser.style(browser.shape, it) }
 }
 
 @Composable
