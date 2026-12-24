@@ -68,9 +68,9 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit, 
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         down.consume()
-                        Gaze.react(Mood.PRESS, 2000)
+                        Gaze.react(Mood.PRESS, 2500)
                         if (currentEvent.buttons.isSecondaryPressed) {
-                            Gaze.react(Mood.HOLD, 1500)
+                            Gaze.react(Mood.HOLD, 3200)
                             hold()
                             return@awaitEachGesture
                         }
@@ -86,12 +86,12 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit, 
                         }
                         when (moved) {
                             false -> {
-                                Gaze.react(Mood.TAP, 900)
+                                Gaze.react(Mood.TAP, 2600)
                                 tap()
                             }
                             null -> {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                Gaze.react(Mood.HOLD, 1500)
+                                Gaze.react(Mood.HOLD, 3200)
                                 hold()
                             }
                             true -> {
@@ -105,7 +105,7 @@ fun Orb(browser: Browser, progress: Int, onTap: () -> Unit, onHold: () -> Unit, 
                                 }
                                 if (kotlin.math.abs(total.y) > reach && kotlin.math.abs(total.y) > kotlin.math.abs(total.x)) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    Gaze.react(if (total.y < 0) Mood.UP else Mood.DOWN, 800)
+                                    Gaze.react(if (total.y < 0) Mood.UP else Mood.DOWN, 2200)
                                     swipe(if (total.y < 0) 1 else -1)
                                 } else {
                                     Gaze.react(Mood.IDLE, 0)

@@ -1,5 +1,7 @@
 package com.fourcollective.orbit
 
+import androidx.compose.ui.platform.LocalConfiguration
+import android.content.res.Configuration
 import android.net.TrafficStats
 import android.os.Environment
 import android.os.StatFs
@@ -130,10 +132,11 @@ private val settingsScroll = LazyListState()
 
 @Composable
 fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, onLogins: () -> Unit, onLock: (Int) -> Unit, onClear: () -> Unit) {
+    val only = if (isLandscape()) browser.category else -1
     LazyColumn(state = settingsScroll) {
         item {
-            Text("Settings", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.headlineMedium)
-            Group("Browsing") {
+            if (only < 0) Text("Settings", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.headlineMedium)
+            if (only < 0 || only == 0) Group("Browsing") {
                 HomePicker(browser)
                 Item(Icons.Default.MyLocation, Color(0xFFFCA5A5), "Fake GPS", if (browser.gpsOn) "On: ${"%.4f, %.4f".format(browser.gpsLat, browser.gpsLon)}" else "Off", { browser.showGps = true })
                 Item(Icons.Default.Crop, Color(0xFF86EFAC), "Refresh area", "Where pull to refresh can start", { browser.editArea = "refresh" })
@@ -144,7 +147,7 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
                     Switch(browser.offline, { browser.toggle(browser.desktop, it) })
                 }
             }
-            Group("Appearance") {
+            if (only < 0 || only == 1) Group("Appearance") {
                 Choice("Orb position", listOf("Middle right (default)", "Middle left"), browser.orbSide) { browser.moveOrb(it) }
                 OrbSettings(browser)
                 Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
@@ -158,13 +161,13 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
                 }
                 ThemePicker(browser)
             }
-            Group("Privacy") {
+            if (only < 0 || only == 2) Group("Privacy") {
                 Choice("App lock", listOf("Off", "PIN", "Pattern"), listOf("none", "pin", "pattern").indexOf(AppLock.kind).coerceAtLeast(0)) { onLock(it) }
                 Item(Icons.Default.Block, Color(0xFFFCA5A5), "Site blocker", "${browser.banned.size} sites", onBanned)
                 Item(Icons.Default.Key, Color(0xFFA5B4FC), "Login data", "${browser.logins.size} sites", onLogins)
                 Item(Icons.Default.History, Color(0xFFFCD34D), "History", "${browser.history.size} pages", onHistory)
             }
-            Group("About") {
+            if (only < 0 || only == 3) Group("About") {
                 AboutCard()
             }
         }
@@ -305,5 +308,43 @@ fun LoginList(browser: Browser, onBack: () -> Unit) {
                 IconButton({ browser.deleteLogin(host) }) { Icon(Icons.Default.Close, "Delete") }
             }
         }
+    }
+}
+
+@Composable
+fun isLandscape() = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+@Composable
+fun SettingsFrame(browser: Browser, onSelect: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (!isLandscape()) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        return
+    }
+    val categories = listOf(
+        "Browsing" to Icons.Default.Public, "Appearance" to Icons.Default.Palette,
+        "Privacy" to Icons.Default.Lock, "About" to Icons.Default.Info
+    )
+    Row(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp)) {
+        LazyColumn(Modifier.width(210.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            item { Text("Settings", Modifier.padding(start = 12.dp, bottom = 8.dp), style = MaterialTheme.typography.headlineSmall) }
+            items(categories.size) { index ->
+                val selected = browser.category == index
+                Surface(
+                    onClick = {
+                        browser.category = index
+                        onSelect()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = CircleShape,
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                ) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(categories[index].second, null, Modifier.size(20.dp))
+                        Text(categories[index].first, Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(12.dp), content = content)
     }
 }

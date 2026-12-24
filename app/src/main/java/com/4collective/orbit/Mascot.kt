@@ -56,7 +56,8 @@ object Gaze {
 private class Face {
     var mood = Mood.IDLE
     var center = Offset.Unspecified
-    val value = floatArrayOf(0f, 0f, 1f, 1f, 0f)
+    val value = floatArrayOf(0f, 0f, 1f, 1f, 0f, 0f, 0f, 1f, 0f)
+    var busy = 0L
     var blink = 1f
     var spin = 0f
 }
@@ -70,22 +71,23 @@ fun Mascot(browser: Browser, modifier: Modifier) {
 
     LaunchedEffect(Unit) {
         var last = SystemClock.uptimeMillis()
-        val target = FloatArray(5)
+        val target = FloatArray(9)
         while (true) {
             val now = SystemClock.uptimeMillis()
-            val step = (now - last).coerceIn(1, 100).toFloat()
+            val step = (now - last).coerceIn(1, 64).toFloat()
             last = now
             val loading = browser.tab.progress < 100
-            val mood = Gaze.current(now, loading)
+            if (loading) face.busy = now + 1600
+            val mood = Gaze.current(now, loading || now < face.busy)
 
             var lookX = 0f
             var lookY = 0f
             val point = Gaze.point
-            if (point != Offset.Unspecified && face.center != Offset.Unspecified && now - Gaze.lastInput < 6000) {
+            if (point != Offset.Unspecified && face.center != Offset.Unspecified && now - Gaze.lastInput < 15000) {
                 val delta = point - face.center
                 val length = delta.getDistance()
                 if (length > 1f) {
-                    val reach = min(length / 260f, 1f)
+                    val reach = min(length / 110f, 1f)
                     lookX = delta.x / length * reach
                     lookY = delta.y / length * reach
                 }
@@ -132,35 +134,40 @@ fun Mascot(browser: Browser, modifier: Modifier) {
             target[2] = open
             target[3] = round
             target[4] = slant
+            target[5] = if (mood == Mood.TAP) 1f else 0f
+            target[6] = if (mood == Mood.ANGRY) 1f else 0f
+            target[7] = when (mood) {
+                Mood.PRESS -> 0.9f
+                Mood.HOLD -> 1.08f
+                else -> 1f
+            }
+            target[8] = if (mood == Mood.THINK) 1f else 0f
 
-            val ease = 1f - exp(-step / 70f)
             var moving = false
-            for (i in 0..4) {
+            for (i in 0..8) {
                 val gap = target[i] - face.value[i]
-                if (abs(gap) > 0.004f) {
-                    face.value[i] += gap * ease
+                if (abs(gap) > 0.002f) {
+                    val speed = if (i < 2) 40f else 110f
+                    face.value[i] += gap * (1f - exp(-step / speed))
                     moving = true
                 }
             }
-            val blink = if (mood != Mood.SLEEP && now % 3600 < 130) 0.1f else 1f
+            val blink = if (mood != Mood.SLEEP && now % 3600 < 150) 0.1f else 1f
             val changed = blink != face.blink || mood != face.mood
-            face.blink = blink
+            face.blink += (blink - face.blink) * (1f - exp(-step / 30f))
             face.mood = mood
-            if (loading) face.spin = (face.spin + step * 0.36f) % 360f
+            if (loading || mood == Mood.THINK) face.spin = (face.spin + step * 0.36f) % 360f
 
-            if (moving || changed || loading) {
-                frame++
-                withFrameNanos {}
-            } else {
-                if (mood == Mood.SLEEP) frame++
-                delay(if (mood == Mood.SLEEP) 120 else 60)
-            }
+            val awake = now - Gaze.lastInput < 5000
+            if (moving || changed || mood == Mood.THINK || mood == Mood.SLEEP || abs(blink - face.blink) > 0.01f) frame++
+            if (awake || moving || mood == Mood.THINK) withFrameNanos {} else delay(32)
         }
     }
 
     Canvas(modifier.onGloballyPositioned { face.center = it.boundsInRoot().center }) {
         frame
-        val r = size.minDimension * 0.4f
+        val v = face.value
+        val r = size.minDimension * 0.4f * v[7]
         val c = center
         val dark = lerp(primary, Color.Black, 0.28f)
         val light = lerp(accent, Color.White, 0.45f)
@@ -169,32 +176,35 @@ fun Mascot(browser: Browser, modifier: Modifier) {
         drawCircle(Brush.radialGradient(0.55f to Color.Transparent, 1f to light, center = c - Offset(r * 0.24f, r * 0.3f), radius = r * 1.42f), r, c)
         drawCircle(Color.White.copy(alpha = 0.35f), r, c, style = Stroke(r * 0.03f))
 
-        val (lookX, lookY, open, round, slant) = face.value
-        val thinking = face.mood == Mood.THINK
-        val eyes = c + Offset(lookX * r * 0.3f, lookY * r * 0.26f + if (thinking) r * 0.12f else -r * 0.08f)
+        val lookX = v[0]
+        val lookY = v[1]
+        val happy = v[5].coerceIn(0f, 1f)
+        val eyes = c + Offset(lookX * r * 0.46f, lookY * r * 0.4f + r * (-0.08f + 0.2f * v[8]))
         for (side in listOf(-1f, 1f)) {
-            val depth = 1f + side * lookX * 0.08f
-            val width = r * 0.17f * round * depth
-            val height = maxOf(width * 0.3f, r * 0.42f * open * face.blink * depth)
-            val eye = eyes + Offset(side * r * 0.25f, 0f)
-            if (face.mood == Mood.TAP) {
-                val span = r * 0.27f
-                drawArc(Color.White, 200f, 140f, false, eye - Offset(span / 2, span / 4), Size(span, span), style = Stroke(r * 0.11f, cap = StrokeCap.Round))
-            } else {
-                rotate(-side * slant, eye) {
-                    drawRoundRect(Color.White, eye - Offset(width / 2, height / 2), Size(width, height), CornerRadius(minOf(width, height) / 2))
+            val depth = 1f + side * lookX * 0.14f
+            val width = r * 0.17f * v[3] * depth
+            val height = maxOf(width * 0.3f, r * 0.42f * v[2] * face.blink * depth * (1f - 0.6f * happy))
+            val eye = eyes + Offset(side * r * 0.23f, 0f)
+            if (happy < 0.99f) {
+                rotate(-side * v[4], eye) {
+                    drawRoundRect(Color.White.copy(alpha = 1f - happy), eye - Offset(width / 2, height / 2), Size(width, height), CornerRadius(minOf(width, height) / 2))
                 }
             }
-            if (face.mood == Mood.ANGRY) {
-                drawLine(Color.White, eye + Offset(side * r * 0.14f, -r * 0.36f), eye + Offset(-side * r * 0.1f, -r * 0.22f), r * 0.07f, StrokeCap.Round)
+            if (happy > 0.01f) {
+                val span = r * 0.27f
+                drawArc(Color.White.copy(alpha = happy), 200f, 140f, false, eye - Offset(span / 2, span / 4), Size(span, span), style = Stroke(r * 0.11f, cap = StrokeCap.Round))
+            }
+            if (v[6] > 0.01f) {
+                drawLine(Color.White.copy(alpha = v[6].coerceIn(0f, 1f)), eye + Offset(side * r * 0.14f, -r * 0.36f), eye + Offset(-side * r * 0.1f, -r * 0.22f), r * 0.07f, StrokeCap.Round)
             }
         }
 
-        if (thinking) {
+        val think = v[8].coerceIn(0f, 1f)
+        if (think > 0.01f) {
             val spot = c - Offset(0f, r * 0.55f)
             val ring = r * 0.17f
-            drawCircle(Color.White.copy(alpha = 0.25f), ring, spot, style = Stroke(r * 0.07f))
-            drawArc(Color.White, face.spin, 110f, false, spot - Offset(ring, ring), Size(ring * 2, ring * 2), style = Stroke(r * 0.07f, cap = StrokeCap.Round))
+            drawCircle(Color.White.copy(alpha = 0.25f * think), ring, spot, style = Stroke(r * 0.07f))
+            drawArc(Color.White.copy(alpha = think), face.spin, 110f, false, spot - Offset(ring, ring), Size(ring * 2, ring * 2), style = Stroke(r * 0.07f, cap = StrokeCap.Round))
         }
         if (face.mood == Mood.SLEEP) {
             val time = SystemClock.uptimeMillis() % 2400 / 2400f

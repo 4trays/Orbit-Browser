@@ -92,7 +92,7 @@ fun TabsPage(browser: Browser, onExit: () -> Unit, onBack: () -> Unit) {
                 Text("  New tab")
             }
         }) {
-            LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyVerticalGrid(GridCells.Adaptive(160.dp), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(entries, key = { if (it is Tab) System.identityHashCode(it) else it }) { entry ->
                     DisposableEffect(entry) { onDispose { bounds.remove(entry) } }
                     Box(
@@ -177,7 +177,7 @@ fun TabsPage(browser: Browser, onExit: () -> Unit, onBack: () -> Unit) {
                             DropdownMenu(menu, { menu = false }) { GroupOptions(browser, members, { renaming = shownGroup }) { menu = false } }
                         }
                     }
-                    LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyVerticalGrid(GridCells.Adaptive(160.dp), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(members, key = { System.identityHashCode(it) }) { TabCard(browser, it, groups, { fresh() }, selected) { pick(it) } }
                     }
                 }

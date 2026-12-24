@@ -156,7 +156,7 @@ fun FakeGpsPage(browser: Browser, onBack: () -> Unit) {
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { find() })
             )
-            AndroidView({ map }, Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(24.dp)))
+            AndroidView({ map }, Modifier.fillMaxWidth().height(if (isLandscape()) 130.dp else 220.dp).clip(RoundedCornerShape(24.dp)))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({ start() }, Modifier.weight(1f)) {
                     Icon(Icons.Default.PlayArrow, null)

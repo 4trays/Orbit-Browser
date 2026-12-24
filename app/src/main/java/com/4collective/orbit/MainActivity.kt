@@ -32,11 +32,39 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
         Gaze.look(event.x, event.y)
-        return super.dispatchTouchEvent(event)
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            mouse = event.isFromSource(android.view.InputDevice.SOURCE_MOUSE) &&
+                event.buttonState and (android.view.MotionEvent.BUTTON_SECONDARY or android.view.MotionEvent.BUTTON_TERTIARY) == 0
+        }
+        if (!mouse) return super.dispatchTouchEvent(event)
+        val finger = asTouch(event)
+        val handled = super.dispatchTouchEvent(finger)
+        finger.recycle()
+        return handled
+    }
+
+    private var mouse = false
+
+    private fun asTouch(event: android.view.MotionEvent): android.view.MotionEvent {
+        val properties = Array(event.pointerCount) { index ->
+            android.view.MotionEvent.PointerProperties().also {
+                event.getPointerProperties(index, it)
+                it.toolType = android.view.MotionEvent.TOOL_TYPE_FINGER
+            }
+        }
+        val coordinates = Array(event.pointerCount) { index ->
+            android.view.MotionEvent.PointerCoords().also { event.getPointerCoords(index, it) }
+        }
+        return android.view.MotionEvent.obtain(
+            event.downTime, event.eventTime, event.action, event.pointerCount, properties, coordinates, event.metaState, 0,
+            event.xPrecision, event.yPrecision, event.deviceId, event.edgeFlags, android.view.InputDevice.SOURCE_TOUCHSCREEN, event.flags
+        )
     }
 
     override fun dispatchGenericMotionEvent(event: android.view.MotionEvent): Boolean {
         Gaze.look(event.x, event.y)
+        val press = event.actionMasked == android.view.MotionEvent.ACTION_BUTTON_PRESS || event.actionMasked == android.view.MotionEvent.ACTION_BUTTON_RELEASE
+        if (press && event.actionButton == android.view.MotionEvent.BUTTON_PRIMARY) return true
         return super.dispatchGenericMotionEvent(event)
     }
 

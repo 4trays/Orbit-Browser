@@ -115,6 +115,7 @@ const seen=new WeakSet(),run=()=>document.querySelectorAll('a[href]').forEach(a=
 let t=0;new MutationObserver(()=>{if(!t)t=setTimeout(()=>{t=0;run()},2000)}).observe(document.documentElement,{childList:true,subtree:true});run()})()"""
 
 class Browser(private val context: Context) {
+    var category by mutableStateOf(0)
     var gpsOn by mutableStateOf(context.getSharedPreferences("orbit", 0).getBoolean("gpsOn", false))
     var gpsLat by mutableStateOf(context.getSharedPreferences("orbit", 0).getString("gpsLat", null)?.toDoubleOrNull() ?: -6.2)
     var gpsLon by mutableStateOf(context.getSharedPreferences("orbit", 0).getString("gpsLon", null)?.toDoubleOrNull() ?: 106.816)

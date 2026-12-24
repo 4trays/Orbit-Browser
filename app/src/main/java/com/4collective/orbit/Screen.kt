@@ -283,9 +283,16 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable { close() })
         }
         val top = shown == Panel.Search
+        val landscape = isLandscape()
         AnimatedVisibility(
             open && shown != Panel.Search,
-            Modifier.align(if (top) Alignment.TopCenter else Alignment.BottomCenter),
+            Modifier.align(
+                when {
+                    top -> Alignment.TopCenter
+                    landscape && shown == Panel.Nav -> if (browser.orbSide == 0) Alignment.CenterEnd else Alignment.CenterStart
+                    else -> Alignment.BottomCenter
+                }
+            ),
             enter = if (top) fadeIn(tween(90)) else slideInVertically(tween(200)) { it } + fadeIn(),
             exit = if (top) fadeOut(tween(90)) else slideOutVertically(tween(160)) { it } + fadeOut()
         ) {
@@ -317,15 +324,17 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                                 Action(Icons.Default.Share, "Share") { share(); close() }
                             }
                         }
-                        Panel.Settings -> SettingsList(browser, { panel = Panel.History }, { panel = Panel.Banned }, { panel = Panel.Logins }, { choice ->
+                        Panel.Settings -> SettingsFrame(browser, {}) {
+                        SettingsList(browser, { panel = Panel.History }, { panel = Panel.Banned }, { panel = Panel.Logins }, { choice ->
                             val current = listOf("none", "pin", "pattern").indexOf(AppLock.kind)
                             if (choice != current) lockFlow = if (choice == 0) "off" else if (AppLock.kind != "none") "off" else listOf("", "pin", "pattern")[choice]
                         }) { browser.clearData(); close() }
-                        Panel.History -> HistoryList(browser, { panel = Panel.Settings }) { go(it) }
-                        Panel.Banned -> BannedList(browser) { panel = Panel.Settings }
-                        Panel.Logins -> LoginList(browser) { panel = Panel.Settings }
+                        }
+                        Panel.History -> SettingsFrame(browser, { panel = Panel.Settings }) { HistoryList(browser, { panel = Panel.Settings }) { go(it) } }
+                        Panel.Banned -> SettingsFrame(browser, { panel = Panel.Settings }) { BannedList(browser) { panel = Panel.Settings } }
+                        Panel.Logins -> SettingsFrame(browser, { panel = Panel.Settings }) { LoginList(browser) { panel = Panel.Settings } }
                         Panel.Translate -> TranslatePage(browser) { close() }
-                        Panel.Gps -> FakeGpsPage(browser) { panel = Panel.Settings }
+                        Panel.Gps -> SettingsFrame(browser, { panel = Panel.Settings }) { FakeGpsPage(browser) { panel = Panel.Settings } }
                         Panel.Tabs -> TabsPage(browser, { backPanel() }) { close() }
                         Panel.Downloads -> DownloadsPage(browser) { close() }
                         else -> {}
@@ -430,6 +439,16 @@ private fun Sheet(panel: Panel, onClose: () -> Unit, content: @Composable Column
         )
     }
     var measured by remember { mutableStateOf(0.dp) }
+    if (isLandscape()) {
+        Surface(
+            if (panel == Panel.Nav) Modifier.fillMaxHeight().width(440.dp) else Modifier.fillMaxHeight().fillMaxWidth(0.96f),
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
+            Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(16.dp), Arrangement.spacedBy(12.dp), content = content)
+        }
+        return
+    }
     Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(
             Modifier.fillMaxWidth().systemBarsPadding()
