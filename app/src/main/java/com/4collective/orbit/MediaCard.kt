@@ -6,54 +6,80 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable
 private fun Picture(modifier: Modifier) {
     val art = Player.art
-    Surface(modifier.clip(RoundedCornerShape(14.dp)), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-        if (art != null) Image(art.asImageBitmap(), null, contentScale = ContentScale.Crop)
-        else Box(contentAlignment = Alignment.Center) { Icon(Icons.Default.MusicNote, null) }
+    Box(modifier.clip(RoundedCornerShape(20.dp)), Alignment.Center) {
+        Surface(Modifier.matchParentSize(), color = MaterialTheme.colorScheme.secondaryContainer) {}
+        if (art != null) Image(art.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        else Icon(Icons.Default.MusicNote, null, Modifier.size(32.dp), MaterialTheme.colorScheme.onSecondaryContainer)
     }
 }
 
 @Composable
-private fun Controls(size: Int) {
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-        IconButton({ Player.command("previous") }, Modifier.size(size.dp)) { Icon(Icons.Default.SkipPrevious, "Previous") }
-        FilledIconButton({ Player.command("toggle") }, Modifier.size(size.dp)) { Icon(if (Player.playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause") }
-        IconButton({ Player.command("next") }, Modifier.size(size.dp)) { Icon(Icons.Default.SkipNext, "Next") }
+private fun Names(modifier: Modifier) {
+    Column(modifier) {
+        Text(Player.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(Player.artist.ifBlank { Player.site }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private fun clock(seconds: Float) = "%d:%02d".format(seconds.toInt() / 60, seconds.toInt() % 60)
+
+@Composable
+private fun Seek() {
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val duration = Player.duration
+    val value = dragging ?: if (duration > 0) (Player.position / duration).coerceIn(0f, 1f) else 0f
+    Column {
+        Slider(
+            value, { dragging = it }, Modifier.fillMaxWidth().height(28.dp), enabled = duration > 0,
+            onValueChangeFinished = {
+                dragging?.let { Player.command("seek", it * duration) }
+                dragging = null
+            }
+        )
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            Text(clock(value * duration), style = MaterialTheme.typography.labelSmall)
+            Text(if (duration > 0) clock(duration) else "Live", style = MaterialTheme.typography.labelSmall)
+        }
     }
 }
 
 @Composable
-private fun Progress() {
-    LinearProgressIndicator({ if (Player.duration > 0) (Player.position / Player.duration).coerceIn(0f, 1f) else 0f }, Modifier.fillMaxWidth())
+private fun Controls() {
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        FilledTonalIconButton({ Player.command("previous") }, Modifier.weight(1f).height(48.dp)) { Icon(Icons.Default.SkipPrevious, "Previous") }
+        FilledIconButton({ Player.command("toggle") }, Modifier.weight(1.5f).height(48.dp), shape = RoundedCornerShape(if (Player.playing) 16.dp else 24.dp)) {
+            Icon(if (Player.playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause", Modifier.size(28.dp))
+        }
+        FilledTonalIconButton({ Player.command("next") }, Modifier.weight(1f).height(48.dp)) { Icon(Icons.Default.SkipNext, "Next") }
+    }
 }
 
 @Composable
 fun MediaCard(modifier: Modifier, large: Boolean = false) {
-    Surface(modifier, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, shadowElevation = 8.dp) {
-        if (large) Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-            Picture(Modifier.weight(1f).fillMaxWidth())
-            Text(Player.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-            if (Player.artist.isNotBlank()) Text(Player.artist, maxLines = 1, style = MaterialTheme.typography.bodySmall)
-            Progress()
-            Controls(44)
-        } else Row(Modifier.padding(8.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-            Picture(Modifier.padding(end = 8.dp).size(56.dp))
-            Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
-                Text(Player.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
-                Progress()
-                Controls(32)
+    Surface(modifier, shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp)) {
+            if (large) {
+                Picture(Modifier.weight(1f).fillMaxWidth())
+                Names(Modifier.fillMaxWidth())
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                Picture(Modifier.size(72.dp))
+                Names(Modifier.weight(1f).padding(start = 14.dp))
             }
+            Seek()
+            Controls()
         }
     }
 }

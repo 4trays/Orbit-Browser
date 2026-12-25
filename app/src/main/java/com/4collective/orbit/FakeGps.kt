@@ -9,6 +9,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -149,18 +150,25 @@ fun FakeGpsPage(browser: Browser, onBack: () -> Unit) {
     }
 
     Page("Fake GPS", onBack, { IconButton({ favorite() }) { Icon(Icons.Default.Star, "Add to favorites") } }) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val search: @Composable () -> Unit = {
             OutlinedTextField(
                 query, { query = it }, Modifier.fillMaxWidth().onEnter { find() }, placeholder = { Text("Place name or lat, lon") }, singleLine = true, shape = CircleShape,
                 leadingIcon = { Icon(Icons.Default.Search, null) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { find() })
             )
-            AndroidView({ map }, Modifier.fillMaxWidth().height(if (isLandscape()) 130.dp else 220.dp).clip(RoundedCornerShape(24.dp)))
+        }
+        val view: @Composable (Modifier) -> Unit = {
+            AndroidView({
+                (map.parent as? ViewGroup)?.removeView(map)
+                map
+            }, it.clip(RoundedCornerShape(24.dp)))
+        }
+        val controls: @Composable () -> Unit = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({ start() }, Modifier.weight(1f)) {
                     Icon(Icons.Default.PlayArrow, null)
-                    Text(if (browser.gpsOn) "Update location" else "Start")
+                    Text(if (browser.gpsOn) "Update" else "Start")
                 }
                 FilledTonalButton({ browser.setGps(false) }, enabled = browser.gpsOn) {
                     Icon(Icons.Default.Stop, null)
@@ -169,20 +177,36 @@ fun FakeGpsPage(browser: Browser, onBack: () -> Unit) {
             }
             Text("Selected: ${coordinates(lat, lon)}  ·  Map © OpenStreetMap", style = MaterialTheme.typography.bodySmall)
             if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall)
-            LazyColumn(Modifier.weight(1f, false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                items(results) { Item(Icons.Default.Place, Color(0xFF93C5FD), it.name, coordinates(it.lat, it.lon), { select(it) }) }
-                if (favorites.isNotEmpty()) item { Text("Favorites", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.primary) }
-                items(favorites) { place ->
-                    Item(Icons.Default.Star, Color(0xFFFCD34D), place.name, coordinates(place.lat, place.lon), { select(place) }) {
-                        IconButton({
-                            favorites = favorites - place
-                            save(context, "gpsFavorites", favorites)
-                        }) { Icon(Icons.Default.Close, "Remove") }
-                    }
+        }
+        val places: LazyListScope.() -> Unit = {
+            items(results) { Item(Icons.Default.Place, Color(0xFF93C5FD), it.name, coordinates(it.lat, it.lon), { select(it) }) }
+            if (favorites.isNotEmpty()) item { Text("Favorites", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.primary) }
+            items(favorites) { place ->
+                Item(Icons.Default.Star, Color(0xFFFCD34D), place.name, coordinates(place.lat, place.lon), { select(place) }) {
+                    IconButton({
+                        favorites = favorites - place
+                        save(context, "gpsFavorites", favorites)
+                    }) { Icon(Icons.Default.Close, "Remove") }
                 }
-                if (recent.isNotEmpty()) item { Text("Recent", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.primary) }
-                items(recent) { Item(Icons.Default.History, Color(0xFFCBD5E1), it.name, coordinates(it.lat, it.lon), { select(it) }) }
             }
+            if (recent.isNotEmpty()) item { Text("Recent", Modifier.padding(8.dp), color = MaterialTheme.colorScheme.primary) }
+            items(recent) { Item(Icons.Default.History, Color(0xFFCBD5E1), it.name, coordinates(it.lat, it.lon), { select(it) }) }
+        }
+
+        if (isLandscape()) Row(Modifier.fillMaxSize(), Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
+                search()
+                view(Modifier.weight(1f).fillMaxWidth())
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                item { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { controls() } }
+                places()
+            }
+        } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            search()
+            view(Modifier.fillMaxWidth().height(220.dp))
+            controls()
+            LazyColumn(Modifier.weight(1f, false), verticalArrangement = Arrangement.spacedBy(2.dp), content = places)
         }
     }
 }

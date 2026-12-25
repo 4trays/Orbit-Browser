@@ -145,6 +145,7 @@ fun SearchBubble(browser: Browser, active: Boolean, onClosed: () -> Unit, query:
                         onValueChange = {
                             if (it.text != field.text) picked = null
                             field = it
+                            Gaze.react(Mood.LISTEN, 1800)
                             onQuery(it.text)
                         },
                         modifier = Modifier.fillMaxWidth().focusRequester(requester).onEnter { onGo(field.text) }.pointerInput(Unit) {

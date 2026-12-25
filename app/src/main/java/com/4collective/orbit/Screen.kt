@@ -301,7 +301,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         ) {
             Column {
                 val found = browser.video
-                if (shown == Panel.Nav) {
+                if (shown == Panel.Nav && (found != null || browser.desktop)) {
                     Row(Modifier.padding(start = 16.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
                         if (found != null) Action(Icons.Default.Download, "Download video", false) { browser.saveVideo(found) }
                         if (browser.desktop) Action(Icons.Default.Code, "Inspect element", false) { browser.inspect() }
@@ -368,18 +368,12 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
             )
         }
 
-        if (Player.active && browser.fullscreen == null) {
-            val screen = LocalConfiguration.current.screenWidthDp.dp
-            val side = if (browser.orbSide == 0) Alignment.BottomEnd else Alignment.BottomStart
-            if (panel == Panel.None) {
-                MediaCard(Modifier.align(side).systemBarsPadding().padding(8.dp).width(if (isLandscape()) 300.dp else screen * 0.5f))
-            } else if (panel == Panel.Nav && isLandscape()) {
-                MediaCard(
-                    Modifier.align(if (browser.orbSide == 0) Alignment.CenterStart else Alignment.CenterEnd)
-                        .fillMaxHeight().width(sideWidth()),
-                    large = true
-                )
-            }
+        if (Player.active && browser.fullscreen == null && panel == Panel.Nav && isLandscape()) {
+            MediaCard(
+                Modifier.align(if (browser.orbSide == 0) Alignment.CenterStart else Alignment.CenterEnd)
+                    .fillMaxHeight().width(sideWidth()),
+                large = true
+            )
         }
 
         browser.media?.let { item ->

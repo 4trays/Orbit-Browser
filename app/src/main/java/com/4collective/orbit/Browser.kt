@@ -780,7 +780,12 @@ return d.scrollHeight<=innerHeight+2&&!!document.querySelector('video')})()"""
                 tab.url = url
             }
 
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) Gaze.react(Mood.ERROR, 5000)
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
+                if (view == this@Browser.tab.web && url.startsWith("http")) Gaze.react(Mood.DONE, 900)
                 if (Uri.parse(url).host.orEmpty().endsWith(".translate.goog")) {
                     view.evaluateJavascript("(()=>{const s=document.createElement('style');s.textContent='#gt-nvframe,.goog-te-banner-frame{display:none!important}html,body{margin-top:0!important;top:0!important}';document.documentElement.appendChild(s)})()", null)
                 }
