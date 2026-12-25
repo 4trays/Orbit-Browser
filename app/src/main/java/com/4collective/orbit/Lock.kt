@@ -91,6 +91,8 @@ fun SecretInput(type: String, error: String, tick: Int = 0, onSecret: (String) -
 
 @Composable
 private fun PinPad(onSecret: (String) -> Unit) {
+    val wide = isLandscape()
+    val keySize = if (wide) 52.dp else 68.dp
     val accent = MaterialTheme.colorScheme.primary
     var pin by remember { mutableStateOf("") }
     val requester = remember { FocusRequester() }
@@ -118,7 +120,7 @@ private fun PinPad(onSecret: (String) -> Unit) {
                 true
             } else false
         }.focusable(),
-        Arrangement.spacedBy(20.dp),
+        Arrangement.spacedBy(if (wide) 4.dp else 20.dp),
         Alignment.CenterHorizontally
     ) {
     Row(Modifier.height(20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -127,8 +129,8 @@ private fun PinPad(onSecret: (String) -> Unit) {
     val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "<")
     for (row in keys.chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         row.forEach { key ->
-            if (key.isEmpty()) Spacer(Modifier.size(68.dp))
-            else FilledTonalIconButton({ press(key) }, Modifier.size(68.dp)) {
+            if (key.isEmpty()) Spacer(Modifier.size(keySize))
+            else FilledTonalIconButton({ press(key) }, Modifier.size(keySize)) {
                 if (key == "<") Icon(Icons.AutoMirrored.Filled.Backspace, "Delete") else Text(key, style = MaterialTheme.typography.titleLarge)
             }
         }
@@ -142,8 +144,10 @@ private fun PatternPad(onSecret: (String) -> Unit) {
     val idle = MaterialTheme.colorScheme.outline
     var path by remember { mutableStateOf(listOf<Int>()) }
     var finger by remember { mutableStateOf<Offset?>(null) }
+    val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+    val side = if (isLandscape()) minOf(260.dp, screenHeight - 72.dp) else 280.dp
     Canvas(
-        Modifier.size(280.dp).pointerInput(Unit) {
+        Modifier.size(side).pointerInput(Unit) {
             val cell = size.width / 3f
             fun hit(point: Offset): Int? {
                 for (i in 0..8) {
@@ -196,28 +200,32 @@ fun LockScreen(onUnlock: () -> Unit) {
     }
     val waiting = until > now
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().systemBarsPadding(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-            AndroidView(
-                factory = { ImageView(it).apply { setImageDrawable(it.packageManager.getApplicationIcon(it.packageName)) } },
-                modifier = Modifier.size(72.dp).clip(RoundedCornerShape(20.dp))
-            )
-            Text("Orbit Browser", style = MaterialTheme.typography.headlineMedium)
-            if (waiting) {
-                Text("Too many attempts", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium)
-                Text("Try again in ${(until - now + 999) / 1000} seconds", color = MaterialTheme.colorScheme.error)
-            } else {
-                Text(if (AppLock.kind == "pin") "Enter your PIN" else "Draw your pattern")
-                SecretInput(AppLock.kind, error, tick) { secret ->
-                    if (AppLock.verify(context, secret)) onUnlock() else {
-                        AppLock.fail(context)
-                        until = AppLock.until(context)
-                        now = System.currentTimeMillis()
-                        error = if (AppLock.kind == "pin") "Wrong PIN" else "Wrong pattern"
-                        tick++
+        LockLayout(
+            header = {
+                AndroidView(
+                    factory = { ImageView(it).apply { setImageDrawable(it.packageManager.getApplicationIcon(it.packageName)) } },
+                    modifier = Modifier.size(72.dp).clip(RoundedCornerShape(20.dp))
+                )
+                Text("Orbit Browser", style = MaterialTheme.typography.headlineMedium)
+                if (!waiting) Text(if (AppLock.kind == "pin") "Enter your PIN" else "Draw your pattern")
+            },
+            input = {
+                if (waiting) {
+                    Text("Too many attempts", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium)
+                    Text("Try again in ${(until - now + 999) / 1000} seconds", color = MaterialTheme.colorScheme.error)
+                } else {
+                    SecretInput(AppLock.kind, error, tick) { secret ->
+                        if (AppLock.verify(context, secret)) onUnlock() else {
+                            AppLock.fail(context)
+                            until = AppLock.until(context)
+                            now = System.currentTimeMillis()
+                            error = if (AppLock.kind == "pin") "Wrong PIN" else "Wrong pattern"
+                            tick++
+                        }
                     }
                 }
             }
-        }
+        )
     }
 }
 
@@ -236,25 +244,38 @@ fun LockFlow(mode: String, onDone: () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().systemBarsPadding()) {
             TextButton(onDone, Modifier.align(Alignment.TopStart)) { Text("Cancel") }
-            Column(Modifier.fillMaxSize(), Arrangement.spacedBy(24.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-                Text(title, style = MaterialTheme.typography.titleLarge)
-                SecretInput(type, error, tick) { secret ->
-                    when {
-                        mode == "off" -> if (AppLock.verify(context, secret)) {
-                            AppLock.clear(context)
-                            Notice.show("App lock turned off")
-                            onDone()
-                        } else { error = "Incorrect, try again"; tick++ }
-                        first == null -> { first = secret; error = "" }
-                        first == secret -> {
-                            AppLock.set(context, mode, secret)
-                            Notice.show("App lock turned on")
-                            onDone()
+            LockLayout(
+                header = { Text(title, style = MaterialTheme.typography.titleLarge) },
+                input = {
+                    SecretInput(type, error, tick) { secret ->
+                        when {
+                            mode == "off" -> if (AppLock.verify(context, secret)) {
+                                AppLock.clear(context)
+                                Notice.show("App lock turned off")
+                                onDone()
+                            } else { error = "Incorrect, try again"; tick++ }
+                            first == null -> { first = secret; error = "" }
+                            first == secret -> {
+                                AppLock.set(context, mode, secret)
+                                Notice.show("App lock turned on")
+                                onDone()
+                            }
+                            else -> { first = null; error = "Entries did not match, start again"; tick++ }
                         }
-                        else -> { first = null; error = "Entries did not match, start again"; tick++ }
                     }
                 }
-            }
+            )
         }
+    }
+}
+
+@Composable
+private fun LockLayout(header: @Composable ColumnScope.() -> Unit, input: @Composable ColumnScope.() -> Unit) {
+    if (isLandscape()) Row(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally, content = header)
+        Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally, content = input)
+    } else Column(Modifier.fillMaxSize().systemBarsPadding(), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        header()
+        input()
     }
 }

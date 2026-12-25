@@ -308,10 +308,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                     }
                 }
                 if (shown == Panel.Nav && !landscape && Player.active) {
-                    MediaCard(
-                        Modifier.align(if (browser.orbSide == 0) Alignment.End else Alignment.Start)
-                            .fillMaxWidth(0.5f).padding(horizontal = 8.dp).padding(bottom = 8.dp)
-                    )
+                    MediaCard(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp))
                 }
                 Sheet(shown, onClose = { close() }) {
                     when (shown) {
@@ -379,7 +376,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
             } else if (panel == Panel.Nav && isLandscape()) {
                 MediaCard(
                     Modifier.align(if (browser.orbSide == 0) Alignment.CenterStart else Alignment.CenterEnd)
-                        .padding(12.dp).fillMaxHeight().width((screen - 464.dp).coerceIn(200.dp, 420.dp)),
+                        .fillMaxHeight().width(sideWidth()),
                     large = true
                 )
             }
@@ -464,7 +461,7 @@ private fun Sheet(panel: Panel, onClose: () -> Unit, content: @Composable Column
     var measured by remember { mutableStateOf(0.dp) }
     if (isLandscape()) {
         Surface(
-            if (panel == Panel.Nav) Modifier.fillMaxHeight().width(440.dp) else Modifier.fillMaxHeight().fillMaxWidth(0.96f),
+            if (panel == Panel.Nav) Modifier.fillMaxHeight().width(sideWidth()) else Modifier.fillMaxHeight().fillMaxWidth(0.96f),
             shape = RoundedCornerShape(32.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
@@ -532,4 +529,10 @@ private fun Entry(title: String, subtitle: String, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp)) {
         Text(title.ifBlank { subtitle }, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+@Composable
+private fun sideWidth(): Dp {
+    val screen = LocalConfiguration.current.screenWidthDp.dp
+    return if (Player.active) minOf(440.dp, screen / 2 - 4.dp) else 440.dp
 }
