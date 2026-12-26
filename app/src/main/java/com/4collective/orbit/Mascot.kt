@@ -75,11 +75,12 @@ private const val MUSIC = 11
 private const val ERROR = 12
 private const val WINK = 13
 private const val SHUT = 14
+private const val HEADSET = 15
 
 private class Face {
     var mood = Mood.IDLE
     var center = Offset.Unspecified
-    val value = FloatArray(15).also {
+    val value = FloatArray(16).also {
         it[OPEN] = 1f
         it[ROUND] = 1f
         it[SCALE] = 1f
@@ -112,12 +113,19 @@ fun Mascot(browser: Browser, modifier: Modifier) {
     var frame by remember { mutableIntStateOf(0) }
     val primary = MaterialTheme.colorScheme.primary
     val accent = MaterialTheme.colorScheme.tertiary
+    val audio = androidx.compose.ui.platform.LocalContext.current.getSystemService(android.media.AudioManager::class.java)
 
     LaunchedEffect(Unit) {
         var last = SystemClock.uptimeMillis()
-        val target = FloatArray(15)
+        val target = FloatArray(16)
+        var plugged = false
+        var checked = 0L
         while (true) {
             val now = SystemClock.uptimeMillis()
+            if (now - checked > 1000) {
+                checked = now
+                plugged = audio.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).any { it.type in listOf(3, 4, 8, 22, 26) }
+            }
             val step = (now - last).coerceIn(1, 64).toFloat()
             last = now
             val loading = browser.tab.progress < 100
@@ -232,8 +240,11 @@ fun Mascot(browser: Browser, modifier: Modifier) {
                     val beat = now % (120000L / tempo) / (60000f / tempo) * Math.PI.toFloat()
                     target[MUSIC] = 1f
                     target[SMILE] = 1f
-                    target[LOOK_X] = 0f
-                    target[LOOK_Y] = 0f
+                    target[HEADSET] = if (plugged) 1f else 0f
+                    if (!tracking) {
+                        target[LOOK_X] = sin(beat / 2) * 0.3f
+                        target[LOOK_Y] = 0f
+                    }
                     when (kind) {
                         1 -> {
                             bob = abs(sin(beat)) * 0.14f
@@ -319,11 +330,13 @@ fun Mascot(browser: Browser, modifier: Modifier) {
         drawCircle(Brush.radialGradient(0.6f to primary.copy(alpha = 0.55f), 1f to Color.Transparent, center = c, radius = r * 1.28f), r * 1.28f, c)
         translate(top = face.bob * r) {
             rotate(face.tilt, c) {
+                val gear = (v[MUSIC] * v[HEADSET]).coerceIn(0f, 1f)
+                if (gear > 0.01f) drawCups(c, r, accent, gear, v[LOOK_X], false)
                 drawCircle(lerp(primary, Color.Black, 0.28f), r, c)
-                drawCircle(Brush.radialGradient(0.52f to Color.Transparent, 1f to lerp(accent, Color.White, 0.45f), center = c - Offset(r * 0.24f, r * 0.3f), radius = r * 1.42f), r, c)
+                drawCircle(Brush.radialGradient(0.52f to Color.Transparent, 1f to lerp(accent, Color.White, 0.45f), center = c - Offset(r * (0.24f - v[LOOK_X] * 0.2f), r * (0.3f - v[LOOK_Y] * 0.16f)), radius = r * 1.42f), r, c)
                 drawCircle(Color.White.copy(alpha = 0.35f), r, c, style = Stroke(r * 0.03f))
                 drawFace(face, c, r)
-                if (v[MUSIC] > 0.01f) drawHeadphones(c, r, accent, v[MUSIC].coerceIn(0f, 1f))
+                if (gear > 0.01f) drawCups(c, r, accent, gear, v[LOOK_X], true)
             }
         }
         extras(face, c, r)
@@ -339,9 +352,9 @@ private fun DrawScope.drawFace(face: Face, c: Offset, r: Float) {
     val base = c + Offset(lookX * r * 0.42f, v[LOOK_Y] * r * 0.34f + r * (-0.12f + 0.2f * v[THINKING]))
     for (side in listOf(-1f, 1f)) {
         val eye = base + Offset(side * r * 0.24f, 0f)
-        val turn = ((eye.x - c.x) / r).coerceIn(-1f, 1f)
-        val lean = ((eye.y - c.y) / r).coerceIn(-1f, 1f)
-        val depth = 1f - abs(turn) * 0.28f
+        val turn = lookX.coerceIn(-1f, 1f)
+        val lean = v[LOOK_Y].coerceIn(-1f, 1f)
+        val depth = 1f - side * turn * 0.16f
         val width = r * 0.17f * v[ROUND] * depth
         val wink = if (side > 0) v[WINK].coerceIn(0f, 1f) else 0f
         val height = r * 0.4f * v[OPEN] * face.blink * (1f - 0.9f * wink)
@@ -351,9 +364,9 @@ private fun DrawScope.drawFace(face: Face, c: Offset, r: Float) {
             val bend = turn * height * 0.34f
             val path = Path().apply {
                 moveTo(eye.x - bend * 0.4f, eye.y - half - 0.1f)
-                quadraticTo(eye.x + bend, eye.y - lean * width, eye.x - bend * 0.4f, eye.y + half + 0.1f)
+                quadraticTo(eye.x + bend, eye.y - lean * width * 0.5f, eye.x - bend * 0.4f, eye.y + half + 0.1f)
             }
-            rotate(-side * v[SLANT] - turn * lean * 24f, eye) {
+            rotate(-side * v[SLANT] - turn * lean * 16f, eye) {
                 drawPath(path, Color.White.copy(alpha = open), style = Stroke(width, cap = StrokeCap.Round))
             }
         }
@@ -381,7 +394,7 @@ private fun DrawScope.drawFace(face: Face, c: Offset, r: Float) {
     val mouth = c + Offset(lookX * r * 0.34f, v[LOOK_Y] * r * 0.26f + r * 0.27f)
     val open = v[MOUTH].coerceIn(0f, 1f)
     val smile = v[SMILE].coerceIn(-1f, 1f)
-    val wide = r * 0.13f
+    val wide = r * 0.15f
     if (open > 0.12f) {
         val tall = r * 0.17f * open
         drawRoundRect(Color.White, mouth - Offset(wide * 0.75f, tall / 2), Size(wide * 1.5f, tall), CornerRadius(tall / 2))
@@ -390,18 +403,24 @@ private fun DrawScope.drawFace(face: Face, c: Offset, r: Float) {
             moveTo(mouth.x - wide, mouth.y)
             quadraticTo(mouth.x, mouth.y + wide * smile, mouth.x + wide, mouth.y)
         }
-        drawPath(path, Color.White.copy(alpha = 0.9f), style = Stroke(r * 0.055f, cap = StrokeCap.Round))
+        drawPath(path, Color.White.copy(alpha = 0.9f), style = Stroke(r * 0.1f, cap = StrokeCap.Round))
     }
 }
 
-private fun DrawScope.drawHeadphones(c: Offset, r: Float, accent: Color, alpha: Float) {
-    val band = r * 1.04f
+private fun DrawScope.drawCups(c: Offset, r: Float, accent: Color, alpha: Float, look: Float, front: Boolean) {
     val dark = Color(0xFF1B1D2A).copy(alpha = alpha)
-    drawArc(dark, 185f, 170f, false, c - Offset(band, band), Size(band * 2, band * 2), style = Stroke(r * 0.13f, cap = StrokeCap.Round))
+    if (front) {
+        val wide = r * 1.04f
+        drawArc(dark, 185f, 170f, false, c + Offset(-wide - look * r * 0.1f, -wide), Size(wide * 2, wide * 2), style = Stroke(r * 0.13f, cap = StrokeCap.Round))
+    }
     for (side in listOf(-1f, 1f)) {
-        val cup = c + Offset(side * r * 0.98f, r * 0.02f)
-        drawRoundRect(dark, cup - Offset(r * 0.15f, r * 0.29f), Size(r * 0.3f, r * 0.58f), CornerRadius(r * 0.15f))
-        drawRoundRect(accent.copy(alpha = alpha), cup - Offset(r * 0.06f, r * 0.17f), Size(r * 0.12f, r * 0.34f), CornerRadius(r * 0.06f))
+        val away = side * look > 0.12f
+        if (away == front) continue
+        val scale = 1f - side * look * 0.35f
+        val cup = c + Offset(r * (side * 0.98f - look * 0.34f), r * 0.02f)
+        val half = Offset(r * 0.16f * scale, r * 0.29f * scale)
+        drawRoundRect(dark, cup - half, Size(half.x * 2, half.y * 2), CornerRadius(half.x))
+        drawRoundRect(accent.copy(alpha = alpha), cup - Offset(half.x * 0.45f, half.y * 0.6f), Size(half.x * 0.9f, half.y * 1.2f), CornerRadius(half.x * 0.45f))
     }
 }
 

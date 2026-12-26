@@ -6,6 +6,14 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Shader
+import android.widget.RemoteViews
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaSession
@@ -171,34 +179,65 @@ class MediaService : Service() {
                 .setState(if (Player.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, (Player.position * 1000).toLong(), if (Player.playing) 1f else 0f)
                 .build()
         )
-        val key = "${Player.title}${Player.artist}${Player.playing}${Player.art?.generationId}${Player.active}"
+        val key = "${Player.title}${Player.artist}${Player.playing}${Player.art?.generationId}${Player.active}${(Player.position / 5).toInt()}"
         if (key == shown) return
         shown = key
-        fun action(name: String, icon: Int) = Notification.Action.Builder(
-            Icon.createWithResource(this, icon), name,
-            PendingIntent.getService(this, name.hashCode(), Intent(this, MediaService::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE)
-        ).build()
+        fun intent(name: String) = PendingIntent.getService(this, name.hashCode(), Intent(this, MediaService::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE)
+        val palette = palettes[getSharedPreferences("orbit", 0).getInt("theme", 0).coerceIn(palettes.indices)]
+        val primary = palette.primary.toArgb()
+        val surface = lerp(Color(0xFF16161C), palette.primary, 0.1f).toArgb()
+        val soft = lerp(Color(0xFF2A2A33), palette.primary, 0.22f).toArgb()
+        val view = RemoteViews(packageName, R.layout.media_card).apply {
+            setInt(R.id.back, "setColorFilter", surface)
+            setTextViewText(R.id.title, Player.title)
+            setTextViewText(R.id.artist, Player.artist.ifBlank { Player.site })
+            setTextColor(R.id.title, 0xFFF2F2F7.toInt())
+            setTextColor(R.id.artist, 0xFFB9B9C6.toInt())
+            val art = Player.art
+            if (art != null) setImageViewBitmap(R.id.art, rounded(art)) else setImageViewResource(R.id.art, android.R.drawable.ic_media_play)
+            setProgressBar(R.id.progress, 1000, if (Player.duration > 0) (Player.position / Player.duration * 1000).toInt() else 0, false)
+            setImageViewResource(R.id.toggle_icon, if (Player.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
+            setInt(R.id.previous_bg, "setColorFilter", soft)
+            setInt(R.id.next_bg, "setColorFilter", soft)
+            setInt(R.id.toggle_bg, "setColorFilter", primary)
+            setInt(R.id.toggle_icon, "setColorFilter", 0xFF10131A.toInt())
+            setOnClickPendingIntent(R.id.previous, intent("previous"))
+            setOnClickPendingIntent(R.id.toggle, intent("toggle"))
+            setOnClickPendingIntent(R.id.next, intent("next"))
+        }
+        fun action(name: String, icon: Int) = Notification.Action.Builder(Icon.createWithResource(this, icon), name, intent(name)).build()
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(this, "media")
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(Player.title)
             .setContentText(Player.artist)
             .setSubText(Player.site)
-            .setLargeIcon(Player.art)
             .setContentIntent(open)
             .setOngoing(Player.playing)
             .setOnlyAlertOnce(true)
-            .setDeleteIntent(PendingIntent.getService(this, 1, Intent(this, MediaService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE))
+            .setDeleteIntent(intent("stop"))
             .addAction(action("previous", android.R.drawable.ic_media_previous))
             .addAction(action("toggle", if (Player.playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play))
             .addAction(action("next", android.R.drawable.ic_media_next))
-            .setStyle(Notification.MediaStyle().setMediaSession(current.sessionToken).setShowActionsInCompactView(0, 1, 2))
+            .setCustomBigContentView(view)
+            .setStyle(Notification.DecoratedCustomViewStyle())
             .build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(77, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(77, notification)
         if (!Player.active) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
+    }
+
+    private fun rounded(source: Bitmap): Bitmap {
+        val side = minOf(source.width, source.height)
+        val square = Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
+        val small = Bitmap.createScaledBitmap(square, 216, 216, true)
+        val result = Bitmap.createBitmap(216, 216, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.shader = BitmapShader(small, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        Canvas(result).drawRoundRect(0f, 0f, 216f, 216f, 48f, 48f, paint)
+        return result
     }
 
     override fun onDestroy() {

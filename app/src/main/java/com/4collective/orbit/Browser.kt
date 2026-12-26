@@ -109,6 +109,10 @@ private val verification = Regex("recaptcha|hcaptcha|arkoselabs|funcaptcha|chall
 
 private val gambling = Regex("slot\\d|slotgacor|gacor|togel|judionline|sbobet|maxwin|casino|bet\\d{2,}")
 
+private const val SKIP_ADS = """(()=>{if(window.__skip)return;window.__skip=1;const host=location.host;
+if(/(^|\.)youtube\.com$/.test(host)){let muted=false;setInterval(()=>{const video=document.querySelector('.ad-showing video,.ad-interrupting video');const skip=document.querySelector('.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,.ytp-ad-overlay-close-button');if(skip)skip.click();if(video){video.muted=true;muted=true;if(isFinite(video.duration))video.currentTime=video.duration-0.1}else if(muted){const main=document.querySelector('video');if(main)main.muted=false;muted=false}},300)}
+if(host==='open.spotify.com'){const all=new Set();let muted=false;const play=HTMLMediaElement.prototype.play;HTMLMediaElement.prototype.play=function(){all.add(this);return play.apply(this,arguments)};setInterval(()=>{const data=navigator.mediaSession&&navigator.mediaSession.metadata;const ad=/advertisement|iklan/i.test(document.title+' '+(data?data.title:''));if(ad!==muted){muted=ad;all.forEach(e=>e.muted=ad)}},500)}})()"""
+
 private const val HIDE_ADS = """(()=>{if(window.__ob)return;window.__ob=1;const s=document.createElement('style');s.textContent='ins.adsbygoogle,[id^="google_ads"],[id^="div-gpt-ad"],iframe[src*="doubleclick"],.ad-banner,.adsbox,.advertisement{display:none!important}';document.documentElement.appendChild(s);
 const bad=/slot|gacor|togel|judi|casino|bet\d|maxwin/i,hide=e=>e.style.setProperty('display','none','important');
 const seen=new WeakSet(),run=()=>document.querySelectorAll('a[href]').forEach(a=>{if(seen.has(a))return;if(a.firstElementChild)seen.add(a);const out=a.host&&a.host!==location.host,img=a.querySelector('img');if(out&&(bad.test(a.href)||img&&(/\.gif/i.test(img.src)||/sponsored|nofollow/.test(a.rel)||bad.test(img.alt))))hide(a);else if(out){const c=getComputedStyle(a),r=a.getBoundingClientRect();if(/fixed|absolute/.test(c.position)&&r.width*r.height>innerWidth*innerHeight/2)hide(a)}});
@@ -225,7 +229,7 @@ if(navigator.permissions){const q=navigator.permissions.query.bind(navigator.per
     private fun guard(target: Tab) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
         target.guard?.remove()
-        target.guard = if (adblock) WebViewCompat.addDocumentStartJavaScript(target.web, GUARD, setOf("*")) else null
+        target.guard = if (adblock) WebViewCompat.addDocumentStartJavaScript(target.web, "$GUARD;\n$SKIP_ADS", setOf("*")) else null
     }
     private var exit: WebChromeClient.CustomViewCallback? = null
 

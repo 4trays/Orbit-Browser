@@ -163,6 +163,17 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
             }
             if (only < 0 || only == 2) Group("Privacy") {
                 Choice("App lock", listOf("Off", "PIN", "Pattern"), listOf("none", "pin", "pattern").indexOf(AppLock.kind).coerceAtLeast(0)) { onLock(it) }
+                if (AppLock.kind != "none") {
+                    val context = LocalContext.current
+                    fun change() {
+                        if (AppLock.biometric) AppLock.setBiometric(context, false)
+                        else if (AppLock.available(context)) AppLock.authenticate(context) { AppLock.setBiometric(context, true) }
+                        else Notice.show("No face or fingerprint available on this device")
+                    }
+                    Item(Icons.Default.Face, Color(0xFF86EFAC), "Face or fingerprint unlock", "PIN or pattern stays as backup", { change() }) {
+                        Switch(AppLock.biometric, { change() })
+                    }
+                }
                 Item(Icons.Default.Block, Color(0xFFFCA5A5), "Site blocker", "${browser.banned.size} sites", onBanned)
                 Item(Icons.Default.Key, Color(0xFFA5B4FC), "Login data", "${browser.logins.size} sites", onLogins)
                 Item(Icons.Default.History, Color(0xFFFCD34D), "History", "${browser.history.size} pages", onHistory)

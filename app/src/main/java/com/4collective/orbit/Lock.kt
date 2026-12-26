@@ -9,6 +9,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.focusable
 import android.content.Context
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.os.Build
+import android.os.CancellationSignal
 import android.util.Base64
 import android.widget.ImageView
 import androidx.compose.animation.core.Animatable
@@ -49,6 +53,7 @@ object AppLock {
     fun load(context: Context) {
         kind = context.getSharedPreferences("orbit", 0).getString("lock", "none").orEmpty()
         locked = kind != "none"
+        biometric = context.getSharedPreferences("orbit", 0).getBoolean("lockBiometric", false)
     }
 
     fun set(context: Context, type: String, secret: String) {
@@ -57,7 +62,33 @@ object AppLock {
         kind = type
     }
 
+    var biometric by mutableStateOf(false)
+
+    fun setBiometric(context: Context, value: Boolean) {
+        biometric = value
+        context.getSharedPreferences("orbit", 0).edit().putBoolean("lockBiometric", value).apply()
+    }
+
+    fun available(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 28) return false
+        if (Build.VERSION.SDK_INT < 29) return true
+        val manager = context.getSystemService(BiometricManager::class.java)
+        return if (Build.VERSION.SDK_INT >= 30) manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+        else manager.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    fun authenticate(context: Context, onSuccess: () -> Unit) {
+        if (Build.VERSION.SDK_INT < 28) return
+        val builder = BiometricPrompt.Builder(context).setTitle("Unlock Orbit Browser")
+            .setNegativeButton("Cancel", context.mainExecutor) { _, _ -> }
+        if (Build.VERSION.SDK_INT >= 30) builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+        builder.build().authenticate(CancellationSignal(), context.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onSuccess()
+        })
+    }
+
     fun clear(context: Context) {
+        setBiometric(context, false)
         context.getSharedPreferences("orbit", 0).edit().putString("lock", "none").remove("lockSalt").remove("lockHash").apply()
         kind = "none"
     }
@@ -199,6 +230,9 @@ fun LockScreen(onUnlock: () -> Unit) {
         }
     }
     val waiting = until > now
+    LaunchedEffect(Unit) {
+        if (AppLock.biometric && !waiting) AppLock.authenticate(context, onUnlock)
+    }
     Surface(Modifier.fillMaxSize()) {
         LockLayout(
             header = {
@@ -214,6 +248,7 @@ fun LockScreen(onUnlock: () -> Unit) {
                     Text("Too many attempts", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium)
                     Text("Try again in ${(until - now + 999) / 1000} seconds", color = MaterialTheme.colorScheme.error)
                 } else {
+                    if (AppLock.biometric) TextButton({ AppLock.authenticate(context, onUnlock) }) { Text("Use face or fingerprint") }
                     SecretInput(AppLock.kind, error, tick) { secret ->
                         if (AppLock.verify(context, secret)) onUnlock() else {
                             AppLock.fail(context)
