@@ -151,7 +151,7 @@ fun Tutorial(browser: Browser, searchOpen: Boolean, navOpen: Boolean, tabsOpen: 
             Modifier.align(Alignment.TopCenter).padding(top = 72.dp, start = 20.dp, end = 20.dp).onGloballyPositioned { card = it.boundsInRoot() },
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shadowElevation = 12.dp
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.3f))
         ) {
             Column(Modifier.padding(20.dp), Arrangement.spacedBy(14.dp)) {
                 AnimatedContent(step, transitionSpec = { (fadeIn(tween(220)) + slideInVertically { it / 6 }) togetherWith fadeOut(tween(120)) }, label = "step") { index ->

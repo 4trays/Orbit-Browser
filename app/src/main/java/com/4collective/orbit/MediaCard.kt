@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -69,7 +70,7 @@ private fun Controls() {
 
 @Composable
 fun MediaCard(modifier: Modifier, large: Boolean = false) {
-    Surface(modifier, shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(modifier.liquidGlass(RoundedCornerShape(32.dp), MaterialTheme.colorScheme.background), shape = RoundedCornerShape(32.dp), color = Color.Transparent) {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp)) {
             if (large) {
                 Picture(Modifier.weight(1f).fillMaxWidth())

@@ -42,10 +42,11 @@ private fun scheme(palette: Palette) = palette.run {
         primary = primary, onPrimary = Color(0xFF10131A),
         secondary = secondary, onSecondary = Color(0xFF10131A),
         tertiary = tertiary, onTertiary = Color(0xFF10131A),
+        secondaryContainer = primary.copy(alpha = 0.18f), onSecondaryContainer = Color.White,
         primaryContainer = tone(0.3f), onPrimaryContainer = Color.White,
         background = tone(0.035f), surface = tone(0.05f), onBackground = Color(0xFFE8E8EE), onSurface = Color(0xFFE8E8EE),
         surfaceVariant = tone(0.1f), onSurfaceVariant = lerp(Color(0xFFC8C8D0), primary, 0.25f),
-        surfaceContainer = tone(0.07f), surfaceContainerHigh = tone(0.09f), surfaceContainerHighest = tone(0.12f),
+        surfaceContainer = tone(0.11f).copy(alpha = 0.94f), surfaceContainerHigh = tone(0.13f).copy(alpha = 0.92f), surfaceContainerHighest = Color.White.copy(alpha = 0.09f),
         outline = lerp(Color(0xFF8E8E98), primary, 0.3f)
     )
 }

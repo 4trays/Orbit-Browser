@@ -130,16 +130,13 @@ fun SearchBubble(browser: Browser, active: Boolean, onClosed: () -> Unit, query:
                 },
                 Arrangement.spacedBy(8.dp)
             ) {
-                Surface(Modifier.fillMaxWidth().weight(1f, fill = false), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Surface(Modifier.fillMaxWidth().weight(1f, fill = false).liquidGlass(RoundedCornerShape(24.dp), MaterialTheme.colorScheme.background), shape = RoundedCornerShape(24.dp), color = Color.Transparent) {
                     Box(Modifier.heightIn(max = 300.dp).padding(horizontal = 12.dp)) {
                         Suggestions(browser, field.text, { fill(it) }, onGo)
                     }
                 }
-                Surface(
-                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = if (right) 28.dp else 6.dp, bottomEnd = if (right) 6.dp else 28.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    shadowElevation = 8.dp
-                ) {
+                val bubble = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = if (right) 28.dp else 6.dp, bottomEnd = if (right) 6.dp else 28.dp)
+                Surface(Modifier.liquidGlass(bubble, MaterialTheme.colorScheme.background), shape = bubble, color = Color.Transparent) {
                     TextField(
                         value = field,
                         onValueChange = {

@@ -46,7 +46,7 @@ fun NoticeHost(browser: Browser) {
             enter = expandHorizontally(spring(dampingRatio = 0.85f, stiffness = 380f), Alignment.End) + fadeIn() + slideInHorizontally { it / 3 },
             exit = shrinkHorizontally(spring(stiffness = 500f), Alignment.End) + fadeOut() + slideOutHorizontally { it / 3 }
         ) {
-            Surface(Modifier.widthIn(max = 320.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest, shadowElevation = 6.dp) {
+            Surface(Modifier.widthIn(max = 320.dp).liquidGlass(CircleShape, MaterialTheme.colorScheme.background), shape = CircleShape, color = androidx.compose.ui.graphics.Color.Transparent) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(Modifier.size(8.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primary) {}
                     Text(text, Modifier.padding(start = 10.dp), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -332,12 +332,12 @@ fun Mascot(browser: Browser, modifier: Modifier) {
         translate(top = face.bob * r) {
             rotate(face.tilt, c) {
                 val gear = v[HEADSET].coerceIn(0f, 1f)
-                if (gear > 0.01f) drawCups(c, r, accent, gear, v[LOOK_X], v[LOOK_Y], false)
+                if (gear > 0.01f) drawCups(c, r, accent, gear, 0f, 0f, false)
                 drawCircle(lerp(primary, Color.Black, 0.28f), r, c)
                 drawCircle(Brush.radialGradient(0.52f to Color.Transparent, 1f to lerp(accent, Color.White, 0.45f), center = c - Offset(r * (0.24f - v[LOOK_X] * 0.2f), r * (0.3f - v[LOOK_Y] * 0.16f)), radius = r * 1.42f), r, c)
                 drawCircle(Color.White.copy(alpha = 0.35f), r, c, style = Stroke(r * 0.03f))
                 drawFace(face, c, r)
-                if (gear > 0.01f) drawCups(c, r, accent, gear, v[LOOK_X], v[LOOK_Y], true)
+                if (gear > 0.01f) drawCups(c, r, accent, gear, 0f, 0f, true)
             }
         }
         extras(face, c, r)

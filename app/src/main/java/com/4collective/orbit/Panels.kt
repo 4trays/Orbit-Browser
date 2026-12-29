@@ -64,7 +64,7 @@ fun NetworkCards() {
     val total = storage.totalBytes
     val free = storage.availableBytes
     fun size(bytes: Long) = Formatter.formatShortFileSize(context, bytes)
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+    Surface(Modifier.fillMaxWidth().glassRim(RoundedCornerShape(28.dp)), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
         Column(Modifier.padding(16.dp), Arrangement.spacedBy(14.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Stat(Icons.Default.ArrowDownward, Color(0xFF86EFAC), "Download", speed(down), Modifier.weight(1f))
@@ -111,12 +111,12 @@ fun UrlCard(url: String, onCopy: (String) -> Unit, onGo: (String) -> Unit) {
 @Composable
 fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     Text(title, Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-    Column(Modifier.clip(RoundedCornerShape(24.dp)), Arrangement.spacedBy(2.dp), content = content)
+    Column(Modifier.clip(RoundedCornerShape(24.dp)), Arrangement.spacedBy(6.dp), content = content)
 }
 
 @Composable
 fun Item(icon: ImageVector, tint: Color, title: String, subtitle: String, onClick: () -> Unit, trailing: @Composable () -> Unit = {}) {
-    Surface(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+    Surface(onClick, Modifier.fillMaxWidth().glassRim(RoundedCornerShape(14.dp)), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).background(tint, CircleShape), Alignment.Center) { Icon(icon, null, tint = Color(0xFF10131A)) }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {

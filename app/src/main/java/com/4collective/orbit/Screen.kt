@@ -188,6 +188,13 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
 
     var lockFlow by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(panel, browser.tab) {
+        while (panel != Panel.None) {
+            Backdrop.capture(browser.tab.view)
+            delay(1500)
+        }
+    }
+
     var searching by remember { mutableStateOf(false) }
 
     SideEffect {
@@ -283,7 +290,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         val open = panel == shown
 
         AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable { close() })
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)).clickable { close() })
         }
         val top = shown == Panel.Search
         val landscape = isLandscape()
@@ -455,15 +462,16 @@ private fun Sheet(panel: Panel, onClose: () -> Unit, content: @Composable Column
     var measured by remember { mutableStateOf(0.dp) }
     if (isLandscape()) {
         Surface(
-            if (panel == Panel.Nav) Modifier.fillMaxHeight().width(sideWidth()) else Modifier.fillMaxHeight().fillMaxWidth(0.96f),
+            (if (panel == Panel.Nav) Modifier.fillMaxHeight().width(sideWidth()) else Modifier.fillMaxHeight().fillMaxWidth(0.96f))
+                .liquidGlass(RoundedCornerShape(32.dp), MaterialTheme.colorScheme.background),
             shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh
+            color = Color.Transparent
         ) {
             Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(16.dp), Arrangement.spacedBy(12.dp), content = content)
         }
         return
     }
-    Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(Modifier.liquidGlass(RoundedCornerShape(32.dp), MaterialTheme.colorScheme.background), shape = RoundedCornerShape(32.dp), color = Color.Transparent) {
         Column(
             Modifier.fillMaxWidth().systemBarsPadding()
                 .then(if (panel == Panel.Search) Modifier.heightIn(max = 420.dp) else Modifier.imePadding())
@@ -499,10 +507,10 @@ private fun Action(icon: ImageVector, label: String, named: Boolean = true, onPl
     val haptic = LocalHapticFeedback.current
     val position = if (onPlaced != null) Modifier.onGloballyPositioned { onPlaced(it.boundsInRoot()) } else Modifier
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        if (onLong == null) FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(52.dp).then(position)) {
+        if (onLong == null) FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(52.dp).then(position).glassRim(CircleShape)) {
             Icon(icon, contentDescription = label)
         } else Surface(
-            Modifier.size(52.dp).then(position).combinedClickable(
+            Modifier.size(52.dp).then(position).glassRim(CircleShape).combinedClickable(
                 onClick = onClick,
                 onLongClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
