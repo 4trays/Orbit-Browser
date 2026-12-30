@@ -104,7 +104,8 @@ fun OrbSettings(browser: Browser) {
 fun Choice(label: String, options: List<String>, selected: Int, preview: (@Composable (Int) -> Unit)? = null, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        Surface({ open = true }, Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(6.dp)) {
+        val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        Surface({ open = true }, Modifier.fillMaxWidth().pressScale(source).glassRim(RoundedCornerShape(14.dp)), interactionSource = source, color = MaterialTheme.colorScheme.surfaceContainerHighest, shape = RoundedCornerShape(14.dp)) {
             Row(Modifier.height(64.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (preview != null) {
                     preview(selected)
@@ -117,7 +118,7 @@ fun Choice(label: String, options: List<String>, selected: Int, preview: (@Compo
                 Icon(Icons.Default.ArrowDropDown, null)
             }
         }
-        DropdownMenu(open, { open = false }, Modifier.fillMaxWidth(0.85f)) {
+        GlassMenu(open, { open = false }, Modifier.fillMaxWidth(0.85f)) {
             options.forEachIndexed { i, name ->
                 DropdownMenuItem(
                     text = { Text(name) },

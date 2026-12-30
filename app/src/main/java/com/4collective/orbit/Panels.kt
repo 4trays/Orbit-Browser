@@ -111,12 +111,13 @@ fun UrlCard(url: String, onCopy: (String) -> Unit, onGo: (String) -> Unit) {
 @Composable
 fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     Text(title, Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-    Column(Modifier.clip(RoundedCornerShape(24.dp)), Arrangement.spacedBy(6.dp), content = content)
+    Column(Modifier, Arrangement.spacedBy(6.dp), content = content)
 }
 
 @Composable
 fun Item(icon: ImageVector, tint: Color, title: String, subtitle: String, onClick: () -> Unit, trailing: @Composable () -> Unit = {}) {
-    Surface(onClick, Modifier.fillMaxWidth().glassRim(RoundedCornerShape(14.dp)), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Surface(onClick, Modifier.fillMaxWidth().pressScale(source).glassRim(RoundedCornerShape(14.dp)), interactionSource = source, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).background(tint, CircleShape), Alignment.Center) { Icon(icon, null, tint = Color(0xFF10131A)) }
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
@@ -160,6 +161,15 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
                     }
                 }
                 ThemePicker(browser)
+                Surface(Modifier.fillMaxWidth().glassRim(RoundedCornerShape(14.dp)), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text("Glass transparency: ${(Glass.clarity * 100).toInt()}%")
+                        Slider(Glass.clarity, {
+                            Glass.clarity = it
+                            browser.prefs.edit().putFloat("glass", it).apply()
+                        })
+                    }
+                }
             }
             if (only < 0 || only == 2) Group("Privacy") {
                 Choice("App lock", listOf("Off", "PIN", "Pattern"), listOf("none", "pin", "pattern").indexOf(AppLock.kind).coerceAtLeast(0)) { onLock(it) }
@@ -345,6 +355,9 @@ fun SettingsFrame(browser: Browser, onSelect: () -> Unit, content: @Composable C
                 }
             }
         }
-        Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(12.dp), content = content)
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            val column = this
+            Motion(browser.category) { column.content() }
+        }
     }
 }

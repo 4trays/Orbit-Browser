@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         incoming = intent?.dataString
         AppLock.load(this)
+        Glass.clarity = getSharedPreferences("orbit", MODE_PRIVATE).getFloat("glass", 0.55f)
         ThemeState.index = getSharedPreferences("orbit", MODE_PRIVATE).getInt("theme", 0)
         setContent {
             OrbitTheme {

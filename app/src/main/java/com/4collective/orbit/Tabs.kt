@@ -174,7 +174,7 @@ fun TabsPage(browser: Browser, onExit: () -> Unit, onBack: () -> Unit) {
                         IconButton({ browser.newTab().group = shownGroup }) { Icon(Icons.Default.Add, "New tab in group") }
                         Box {
                             IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Menu") }
-                            DropdownMenu(menu, { menu = false }) { GroupOptions(browser, members, { renaming = shownGroup }) { menu = false } }
+                            GlassMenu(menu, { menu = false }) { GroupOptions(browser, members, { renaming = shownGroup }) { menu = false } }
                         }
                     }
                     LazyVerticalGrid(GridCells.Adaptive(160.dp), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -207,7 +207,7 @@ private fun Frame(title: String, color: Color?, pinned: Boolean, muted: Boolean,
             Text(title, Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Box {
                 IconButton({ open = true }, Modifier.size(32.dp)) { Icon(Icons.Default.MoreVert, "Menu") }
-                DropdownMenu(open, { open = false }) { menu { open = false } }
+                GlassMenu(open, { open = false }) { menu { open = false } }
             }
             IconButton(onClose, Modifier.size(32.dp)) { Icon(Icons.Default.Close, "Close") }
         }

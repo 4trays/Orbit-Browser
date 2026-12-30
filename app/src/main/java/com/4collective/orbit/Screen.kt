@@ -318,7 +318,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                     MediaCard(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp))
                 }
                 Sheet(shown, onClose = { close() }) {
-                    when (shown) {
+                    Motion(shown) { when (shown) {
                         Panel.Nav -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             UrlCard(tab.url, { browser.copy(it) }) { go(it) }
                             NetworkCards()
@@ -351,7 +351,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
                         Panel.Tabs -> TabsPage(browser, { backPanel() }) { close() }
                         Panel.Downloads -> DownloadsPage(browser) { close() }
                         else -> {}
-                    }
+                    } }
                 }
             }
         }

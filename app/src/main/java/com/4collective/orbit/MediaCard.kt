@@ -60,11 +60,11 @@ private fun Seek() {
 @Composable
 private fun Controls() {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        FilledTonalIconButton({ Player.command("previous") }, Modifier.weight(1f).height(48.dp)) { Icon(Icons.Default.SkipPrevious, "Previous") }
-        FilledIconButton({ Player.command("toggle") }, Modifier.weight(1.5f).height(48.dp), shape = RoundedCornerShape(if (Player.playing) 16.dp else 24.dp)) {
-            Icon(if (Player.playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause", Modifier.size(28.dp))
+        IconButton({ Player.command("previous") }, Modifier.weight(1f).height(48.dp)) { Icon(Icons.Default.SkipPrevious, "Previous") }
+        IconButton({ Player.command("toggle") }, Modifier.weight(1.5f).height(48.dp)) {
+            Icon(if (Player.playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause", Modifier.size(38.dp))
         }
-        FilledTonalIconButton({ Player.command("next") }, Modifier.weight(1f).height(48.dp)) { Icon(Icons.Default.SkipNext, "Next") }
+        IconButton({ Player.command("next") }, Modifier.weight(1f).height(48.dp)) { Icon(Icons.Default.SkipNext, "Next") }
     }
 }
 
