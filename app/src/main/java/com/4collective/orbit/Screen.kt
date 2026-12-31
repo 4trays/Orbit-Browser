@@ -290,7 +290,7 @@ fun BrowserScreen(incoming: String?, onConsumed: () -> Unit) {
         val open = panel == shown
 
         AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)).clickable { close() })
+            Box(Modifier.fillMaxSize().background(Color.Transparent).clickable { close() })
         }
         val top = shown == Panel.Search
         val landscape = isLandscape()

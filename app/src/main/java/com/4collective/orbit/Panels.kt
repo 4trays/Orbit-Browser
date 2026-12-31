@@ -1,5 +1,6 @@
 package com.fourcollective.orbit
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.platform.LocalConfiguration
 import android.content.res.Configuration
 import android.net.TrafficStats
@@ -161,15 +162,7 @@ fun SettingsList(browser: Browser, onHistory: () -> Unit, onBanned: () -> Unit, 
                     }
                 }
                 ThemePicker(browser)
-                Surface(Modifier.fillMaxWidth().glassRim(RoundedCornerShape(14.dp)), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        Text("Glass transparency: ${(Glass.clarity * 100).toInt()}%")
-                        Slider(Glass.clarity, {
-                            Glass.clarity = it
-                            browser.prefs.edit().putFloat("glass", it).apply()
-                        })
-                    }
-                }
+                GlassSettings(browser)
             }
             if (only < 0 || only == 2) Group("Privacy") {
                 Choice("App lock", listOf("Off", "PIN", "Pattern"), listOf("none", "pin", "pattern").indexOf(AppLock.kind).coerceAtLeast(0)) { onLock(it) }
@@ -358,6 +351,46 @@ fun SettingsFrame(browser: Browser, onSelect: () -> Unit, content: @Composable C
         Column(Modifier.weight(1f).fillMaxHeight()) {
             val column = this
             Motion(browser.category) { column.content() }
+        }
+    }
+}
+
+@Composable
+private fun Level(label: String, value: Float, max: Float, text: String, browser: Browser, onChange: (Float) -> Unit) {
+    Text("$label: $text", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+    Slider(value, onChange, valueRange = 0f..max, onValueChangeFinished = { Glass.save(browser.prefs) })
+}
+
+private fun percent(value: Float) = "${(value * 100).toInt()}%"
+
+@Composable
+fun GlassSettings(browser: Browser) {
+    var open by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
+    Surface(Modifier.fillMaxWidth().glassRim(shape), shape = shape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Column(Modifier.animateContentSize().padding(14.dp)) {
+            Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+                Text("Liquid Glass", Modifier.weight(1f))
+                Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+            }
+            if (open) {
+                Level("Backdrop blur", Glass.blur, 50f, "${Glass.blur.toInt()} px", browser) { Glass.blur = it }
+                Level("Glass opacity", Glass.opacity, 0.5f, percent(Glass.opacity), browser) { Glass.opacity = it }
+                Level("Border", Glass.border, 0.45f, percent(Glass.border), browser) { Glass.border = it }
+                Level("Refraction", Glass.refraction, 1f, percent(Glass.refraction), browser) { Glass.refraction = it }
+                Level("Chromatic aberration", Glass.chroma, 1f, percent(Glass.chroma), browser) { Glass.chroma = it }
+                Level("Specular highlight", Glass.highlight, 1f, percent(Glass.highlight), browser) { Glass.highlight = it }
+                Level("Inner shadow", Glass.shadow, 1f, percent(Glass.shadow), browser) { Glass.shadow = it }
+                Level("Readability dim", Glass.dim, 0.4f, percent(Glass.dim), browser) { Glass.dim = it }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Animated light", Modifier.weight(1f))
+                    Switch(Glass.animated, {
+                        Glass.animated = it
+                        Glass.save(browser.prefs)
+                    })
+                }
+                TextButton({ Glass.reset(browser.prefs) }) { Text("Reset to default") }
+            }
         }
     }
 }

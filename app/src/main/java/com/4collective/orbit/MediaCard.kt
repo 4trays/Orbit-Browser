@@ -59,12 +59,12 @@ private fun Seek() {
 
 @Composable
 private fun Controls() {
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        IconButton({ Player.command("previous") }, Modifier.weight(1f).height(48.dp)) { Icon(Icons.Default.SkipPrevious, "Previous") }
-        IconButton({ Player.command("toggle") }, Modifier.weight(1.5f).height(48.dp)) {
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        IconButton({ Player.command("previous") }, Modifier.size(48.dp)) { Icon(Icons.Default.SkipPrevious, "Previous") }
+        IconButton({ Player.command("toggle") }, Modifier.size(56.dp).glassRim(androidx.compose.foundation.shape.CircleShape)) {
             Icon(if (Player.playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause", Modifier.size(38.dp))
         }
-        IconButton({ Player.command("next") }, Modifier.weight(1f).height(48.dp)) { Icon(Icons.Default.SkipNext, "Next") }
+        IconButton({ Player.command("next") }, Modifier.size(48.dp)) { Icon(Icons.Default.SkipNext, "Next") }
     }
 }
 

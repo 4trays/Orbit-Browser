@@ -1,6 +1,8 @@
 package com.fourcollective.orbit
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,5 +55,8 @@ private fun scheme(palette: Palette) = palette.run {
 
 @Composable
 fun OrbitTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = scheme(palettes[ThemeState.index.coerceIn(palettes.indices)]), content = content)
+    val colors = scheme(palettes[ThemeState.index.coerceIn(palettes.indices)])
+    MaterialTheme(colorScheme = colors) {
+        CompositionLocalProvider(LocalContentColor provides colors.onSurface, content = content)
+    }
 }
